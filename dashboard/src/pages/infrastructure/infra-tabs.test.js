@@ -13,8 +13,16 @@ const template = descriptor.template.content;
 
 describe('Infrastructure tabs', () => {
   it('has Servers, Inventory and Security, in that order', () => {
-    const ids = [...script.matchAll(/\{ id: '(\w+)', label: '(\w+)' \}/g)].map((m) => m[1]);
+    const tabs = script.match(/const TABS = \[([\s\S]*?)\];/)[1];
+    const ids = [...tabs.matchAll(/\{ id: '(\w+)', label: '(\w+)' \}/g)].map((m) => m[1]);
     expect(ids).toEqual(['servers', 'inventory', 'security']);
+  });
+
+  it('offers List, Cards and Map on the Servers tab, the map only in its own view', () => {
+    const views = script.match(/const VIEWS = \[([\s\S]*?)\];/)[1];
+    expect([...views.matchAll(/\{ id: '(\w+)', label: '(\w+)' \}/g)].map((m) => m[2])).toEqual(['List', 'Cards', 'Map']);
+    expect(template).toMatch(/<ServerList\s+v-if="view !== 'map'"/);
+    expect(template).toMatch(/<InfraMap v-else ref="infraMap" :nodes="allNodes" \/>/);
   });
 
   it('frames the security monitoring on its own address, only once opened, shown only on its tab', () => {

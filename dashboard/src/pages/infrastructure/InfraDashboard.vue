@@ -22,18 +22,17 @@
         </div>
         <template #actions>
           <div v-if="tab === 'servers'" class="flex items-center gap-3">
-            <!-- List / Cards toggle -->
+            <!-- List / Cards / Map toggle -->
             <div class="flex rounded-md bg-gray-100 p-0.5 text-sm">
               <button
+                v-for="v in VIEWS"
+                :key="v.id"
+                type="button"
                 class="rounded px-2.5 py-1 transition-colors"
-                :class="view === 'list' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'"
-                @click="view = 'list'"
-              >List</button>
-              <button
-                class="rounded px-2.5 py-1 transition-colors"
-                :class="view === 'cards' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'"
-                @click="view = 'cards'"
-              >Cards</button>
+                :class="view === v.id ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'"
+                :aria-pressed="view === v.id"
+                @click="view = v.id"
+              >{{ v.label }}</button>
             </div>
 
             <!-- Freshness indicator -->
@@ -114,6 +113,7 @@
           @client="onOpenClient"
         />
         <ServerList
+          v-if="view !== 'map'"
           ref="serverList"
           :nodes="allNodes"
           :server-security="secData"
@@ -123,6 +123,8 @@
           @openUnit="onOpenUnit"
           @reload="tree.reload()"
         />
+        <!-- Map (prototype infra-map, approved 28 Nov): the managed Docker hosts' stacks and shared networks -->
+        <InfraMap v-else ref="infraMap" :nodes="allNodes" />
       </template>
     </div>
 
@@ -152,6 +154,7 @@ import { topbarCrumbsEl } from '../../components/topbar';
 import { useInfraTree, useGate0Status, useSecurityFindings, useServerSecurity } from './infra-api';
 import { isManaged } from './infra-derive';
 import ServerList from './ServerList.vue';
+import InfraMap from './InfraMap.vue';
 import NeedsAttention from './NeedsAttention.vue';
 import UnitDrawer from './UnitDrawer.vue';
 import AddHostWizard from './AddHostWizard.vue';
@@ -168,6 +171,11 @@ const TABS = [
   { id: 'security', label: 'Security' },
 ];
 const FRAME_URL = { inventory: INVENTORY_URL, security: WAZUH_URL };
+const VIEWS = [
+  { id: 'list', label: 'List' },
+  { id: 'cards', label: 'Cards' },
+  { id: 'map', label: 'Map' },
+];
 
 // --- Tab, kept in the address (?tab=inventory) so a link or a reload opens the same tab ---
 const route = useRoute();
@@ -194,9 +202,10 @@ const secData    = computed(() => (secFailed.value ? null : serverSecurity.data 
 const secLoading = computed(() => !secFailed.value && !serverSecurity.data);
 
 // --- UI state ---
-const view       = ref('list');   // 'list' | 'cards'
+const view       = ref('list');   // 'list' | 'cards' | 'map'
 const fresh      = ref('just now');
 const serverList = ref(null);
+const infraMap   = ref(null);
 const logHost    = ref('');
 const logUnitKey = ref(null);      // _id (or name) of the unit whose drawer is open
 // Resolved from the live tree so the drawer follows each 15 s poll instead of a snapshot.
@@ -226,8 +235,13 @@ const setupChecks = computed(() => (hasManaged.value && gate0.data && !gate0.dat
 // --- Breadcrumbs ---
 const crumbs = computed(() => [{ label: 'Infrastructure', route: { name: 'Infrastructure' } }]);
 
-// --- Open a server: show it expanded in the list (Needs attention "View", a click in Cards view) ---
+// --- Open a server: show it expanded in the list (Needs attention "View", a click in Cards view); while the map is
+// open, a managed Docker host opens in the map instead ---
 async function onOpen(name) {
+  if (view.value === 'map' && infraMap.value?.hasHost(name)) {
+    infraMap.value.show(name);
+    return;
+  }
   view.value = 'list';
   await nextTick();
   serverList.value?.expand(name);
