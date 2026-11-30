@@ -38,17 +38,17 @@
 				<h4 class="mb-3 text-xs font-semibold uppercase text-gray-500">Weekly active users by depth</h4>
 				<div v-if="!wau.length" class="py-6 text-center text-xs text-gray-400">No weekly activity yet.</div>
 				<div v-for="w in wau" :key="w.week" class="mb-2.5">
-					<div class="mb-1 flex justify-between text-xs text-gray-500"><span>{{ w.week }}</span><span>{{ w.light + w.regular + w.power }} users</span></div>
+					<div class="mb-1 flex justify-between text-xs text-gray-500"><span>{{ w.week }}</span><span>{{ w.light + w.regular + w.power }} {{ w.light + w.regular + w.power === 1 ? 'user' : 'users' }}</span></div>
 					<div class="flex h-2.5 overflow-hidden rounded bg-gray-100">
-						<div class="h-full bg-indigo-900" :style="{ width: seg(w.power) }"></div>
-						<div class="h-full bg-indigo-400" :style="{ width: seg(w.regular) }"></div>
-						<div class="h-full bg-indigo-200" :style="{ width: seg(w.light) }"></div>
+						<div class="h-full bg-blue-900" :style="{ width: seg(w.power) }"></div>
+						<div class="h-full bg-blue-500" :style="{ width: seg(w.regular) }"></div>
+						<div class="h-full bg-blue-300" :style="{ width: seg(w.light) }"></div>
 					</div>
 				</div>
 				<div class="mt-3 flex gap-4 text-[11px] text-gray-500">
-					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-indigo-900"></i>Power 10+</span>
-					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-indigo-400"></i>Regular 3–9</span>
-					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-indigo-200"></i>Light 1–2</span>
+					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-blue-900"></i>Power 10+</span>
+					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-blue-500"></i>Regular 3–9</span>
+					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-blue-300"></i>Light 1–2</span>
 				</div>
 			</div>
 

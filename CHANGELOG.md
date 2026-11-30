@@ -4,7 +4,7 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
-## 30-11-2026: The Map view on the Infrastructure page (0.7.101)
+## 30-11-2026: The Map view on the Infrastructure page (0.7.103)
 
 ### Added
 - Infrastructure, Servers: a third view, Map, next to List and Cards (owner, 30 Nov: "build it"; prototype
@@ -21,6 +21,27 @@ This file documents changes (current commit level since, no tagged releases yet)
   range is one line, not 10,001) and only plain host names become web links. The container drawer's Ports line now
   shows the published ports. vitest `src/pages/infrastructure`: 6 files, 102 tests pass (10 in `infra-map.test.js`);
   `map_fields` checked against the real adapter file with a stub Frappe (bench tests in `test_managed_backend.py`).
+
+## 30-11-2026: Analytics tabs in the portal's tab style (0.7.102)
+
+### Changed
+- The four tabs of SANAD AI Analytics (Insights, Usage & Cost, Governance, Gateway Ops) use the portal's shared tab classes
+  (`_shared/tabClasses.js`, the same as the Admin panel's own tabs): bold near-black text for the open tab, medium gray for
+  the others, no underline and no border across the page (owner, 30 Nov: "remove border and make like other tabs"; prototype
+  PRS-SP-32). A test fails if the component draws its own border under the tabs again. vitest `src/components/admin`: 5 files,
+  91 tests pass.
+
+## 30-11-2026: Insights bars in blue, Usage & Cost shows the first 15 seats (0.7.101)
+
+### Fixed
+- Weekly active users by depth (Insights) drew empty bars: its three colours were indigo, and the dashboard's built CSS has no
+  indigo (0 matches on press-ctrl), so nothing was painted. They are blue now (Power dark, Regular mid, Light pale; owner, 30
+  Nov: grey is too light; prototype PRS-SP-31), and "1 users" reads "1 user". A test fails if any admin screen uses an indigo
+  class again. The restore dialog (`SiteDatabaseRestoreDialog.vue`) still uses indigo, outside this change.
+
+### Changed
+- Usage by user (Usage & Cost) lists the first 15 seats, most tokens first, with one button "Show all 40" (and "Show first 15");
+  the period change shows the first 15 again. vitest `src/components/admin`: 5 files, 90 tests pass.
 
 ## 30-11-2026: Usage & Cost shows real numbers for every seat (0.7.100)
 
