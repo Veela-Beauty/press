@@ -80,3 +80,13 @@ describe('colours of the admin screens', () => {
 		expect(insights).toContain("=== 1 ? 'user' : 'users'");
 	});
 });
+
+describe('Analytics tabs', () => {
+	// The portal's tabs have one style (components/_shared/tabClasses.js): bold near-black active text, no underline, no border.
+	const tabs = readFileSync(resolve(process.cwd(), 'src/components/admin/AnalyticsGovernance.vue'), 'utf8');
+	it('uses the shared tab classes, not its own underline and border', () => {
+		expect(tabs).toContain("from '../_shared/tabClasses.js'");
+		expect(tabs).toContain('tabClass(tab === t.id)');
+		expect(tabs).not.toMatch(/border-b/);
+	});
+});
