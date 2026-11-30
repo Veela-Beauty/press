@@ -4,6 +4,14 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: Security, not Wazuh, on the Infrastructure page (0.7.99)
+
+### Changed
+- The tool's name is no longer shown (owner, 30 Nov: people need not know what our setup is built on): the tab is
+  Security (address `?tab=security`), the server list column and the card line say Security, the notes say "the
+  security monitoring", and a finding with no subject shows "Security alert" for the hub's "Wazuh alert". Code names
+  and the hub's data are unchanged. vitest `src/pages/infrastructure`: 4 files, 91 tests pass.
+
 ## 30-11-2026: The Wazuh tab on the Infrastructure page (0.7.98)
 
 ### Added
