@@ -4,6 +4,18 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: Insights bars in blue, Usage & Cost shows the first 15 seats (0.7.101)
+
+### Fixed
+- Weekly active users by depth (Insights) drew empty bars: its three colours were indigo, and the dashboard's built CSS has no
+  indigo (0 matches on press-ctrl), so nothing was painted. They are blue now (Power dark, Regular mid, Light pale; owner, 30
+  Nov: grey is too light; prototype PRS-SP-31), and "1 users" reads "1 user". A test fails if any admin screen uses an indigo
+  class again. The restore dialog (`SiteDatabaseRestoreDialog.vue`) still uses indigo, outside this change.
+
+### Changed
+- Usage by user (Usage & Cost) lists the first 15 seats, most tokens first, with one button "Show all 40" (and "Show first 15");
+  the period change shows the first 15 again. vitest `src/components/admin`: 5 files, 90 tests pass.
+
 ## 30-11-2026: Usage & Cost shows real numbers for every seat (0.7.100)
 
 ### Changed

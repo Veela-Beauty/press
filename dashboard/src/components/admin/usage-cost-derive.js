@@ -22,3 +22,10 @@ export function shareWidth(pct) {
 	if (pct == null) return '0%';
 	return Math.min(100, Math.max(0, pct)) + '%';
 }
+
+export const FIRST_ROWS = 15;
+
+// The seats shown: the first FIRST_ROWS (the list is sorted, most tokens first), or all of them.
+export function visibleRows(rows, showAll, limit = FIRST_ROWS) {
+	return showAll ? rows : rows.slice(0, limit);
+}

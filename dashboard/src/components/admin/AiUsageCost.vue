@@ -51,7 +51,7 @@
 							</tr>
 						</template>
 						<template v-else>
-							<tr v-for="u in userUsage" :key="u.provider + ':' + u.user" class="border-b border-gray-50">
+							<tr v-for="u in shownUsage" :key="u.provider + ':' + u.user" class="border-b border-gray-50">
 								<td class="py-2.5 pr-3">
 									<p class="whitespace-nowrap font-semibold text-gray-800">{{ u.user.split('@')[0] }}</p>
 									<p class="whitespace-nowrap text-[11px] text-gray-400">{{ u.provider }}</p>
@@ -78,6 +78,13 @@
 					</tbody>
 				</table>
 			</div>
+			<button
+				v-if="userUsage.length > firstRows"
+				class="mt-2 rounded border border-gray-200 bg-white px-3 py-1 text-xs text-gray-700 hover:bg-gray-50"
+				@click="showAll = !showAll"
+			>
+				{{ showAll ? 'Show first ' + firstRows : 'Show all ' + userUsage.length }}
+			</button>
 			<p class="mt-3 text-xs text-gray-500">
 				Share of limit: this month's tokens against the seat's monthly token limit (subscription), or its spend against its
 				budget (API). Notional is the API list price of the same tokens, not an invoice.
@@ -88,13 +95,15 @@
 
 <script>
 import { call } from 'frappe-ui';
-import { fmtTokens, fmtUsd, shareText, shareWidth } from './usage-cost-derive.js';
+import { FIRST_ROWS, fmtTokens, fmtUsd, shareText, shareWidth, visibleRows } from './usage-cost-derive.js';
 
 export default {
 	name: 'AiUsageCost',
 	data() {
 		return {
 			period: 'month',
+			showAll: false,
+			firstRows: FIRST_ROWS,
 			loading: true,
 			tokensCounted: 0,
 			notionalCost: 0,
@@ -107,11 +116,17 @@ export default {
 			marginPct: 0,
 		};
 	},
+	computed: {
+		shownUsage() {
+			return visibleRows(this.userUsage, this.showAll, this.firstRows);
+		},
+	},
 	mounted() {
 		this.load();
 	},
 	watch: {
 		period() {
+			this.showAll = false;
 			this.load();
 		},
 	},

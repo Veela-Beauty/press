@@ -1,8 +1,8 @@
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
 import { resolve } from 'path';
 import { describe, it, expect } from 'vitest';
 import { parse, compileTemplate } from '@vue/compiler-sfc';
-import { fmtTokens, fmtUsd, shareText, shareWidth } from './usage-cost-derive.js';
+import { FIRST_ROWS, fmtTokens, fmtUsd, shareText, shareWidth, visibleRows } from './usage-cost-derive.js';
 
 // Run from the dashboard folder (yarn vitest run): paths are relative to dashboard/src.
 const src = readFileSync(resolve(process.cwd(), 'src/components/admin/AiUsageCost.vue'), 'utf8');
@@ -30,7 +30,23 @@ describe('usage cost helpers', () => {
 	});
 });
 
+describe('seats shown in the table', () => {
+	const rows = Array.from({ length: 40 }, (_, i) => ({ user: 'u' + i }));
+	it('shows the first 15, or all of them', () => {
+		expect(FIRST_ROWS).toBe(15);
+		expect(visibleRows(rows, false)).toHaveLength(15);
+		expect(visibleRows(rows, true)).toHaveLength(40);
+		expect(visibleRows(rows.slice(0, 3), false)).toHaveLength(3);
+		expect(visibleRows(rows, false)[0].user).toBe('u0');
+	});
+});
+
 describe('AiUsageCost.vue', () => {
+	it('has a Show all button only above the first 15 seats', () => {
+		expect(src).toContain("'Show all ' + userUsage.length");
+		expect(src).toContain('v-if="userUsage.length > firstRows"');
+		expect(src).toContain('v-for="u in shownUsage"');
+	});
 	it('parses and its template compiles', () => {
 		const { descriptor, errors } = parse(src, { filename: 'AiUsageCost.vue' });
 		const tpl = compileTemplate({ source: descriptor.template.content, filename: 'AiUsageCost.vue', id: 'usage-cost' });
@@ -46,5 +62,21 @@ describe('AiUsageCost.vue', () => {
 		expect(src).not.toMatch(/\buppercase\b/);
 		expect(src).not.toMatch(/[–—]/);
 		expect(src).not.toMatch(/bg-(red|yellow|green)-500/);
+	});
+});
+
+describe('colours of the admin screens', () => {
+	// The dashboard's built CSS has no indigo (checked on press-ctrl, 30 Nov): an indigo class draws nothing, so the Weekly active
+	// users bars looked empty. Blue, green, gray, red, yellow and orange exist.
+	it('uses no indigo class in src/components/admin', () => {
+		const dir = resolve(process.cwd(), 'src/components/admin');
+		const files = readdirSync(dir).filter((f) => f.endsWith('.vue'));
+		const bad = files.filter((f) => /(bg|text|border)-indigo-/.test(readFileSync(resolve(dir, f), 'utf8')));
+		expect(bad).toEqual([]);
+	});
+	it('draws the Weekly active users bars in blue and says "1 user"', () => {
+		const insights = readFileSync(resolve(process.cwd(), 'src/components/admin/AiInsights.vue'), 'utf8');
+		['bg-blue-900', 'bg-blue-500', 'bg-blue-300'].forEach((c) => expect(insights).toContain(c));
+		expect(insights).toContain("=== 1 ? 'user' : 'users'");
 	});
 });
