@@ -66,6 +66,8 @@
               <th class="cursor-pointer select-none px-3 py-2 text-left font-medium text-gray-600 hover:text-gray-900" @click="toggleSort('mem')">Mem {{ sortCaret('mem') }}</th>
               <th class="cursor-pointer select-none px-3 py-2 text-left font-medium text-gray-600 hover:text-gray-900" @click="toggleSort('disk')">Disk {{ sortCaret('disk') }}</th>
               <th class="px-3 py-2 text-left font-medium text-gray-600">Status</th>
+              <th v-for="c in SEC_COLS" :key="c.id" class="whitespace-nowrap px-3 py-2 text-right font-medium text-gray-600" :title="c.hint">{{ c.label }}</th>
+              <th class="whitespace-nowrap px-3 py-2 text-left font-medium text-gray-600" :title="__('Whether Wazuh hears this server')">{{ __('Wazuh') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
@@ -100,10 +102,22 @@
                   <span class="text-xs" :class="textClass(statusInfo(node).dot)">{{ statusInfo(node).text }}</span>
                 </span>
               </td>
+              <td v-for="c in SEC_COLS" :key="c.id" class="px-3 py-2.5 text-right tabular-nums">
+                <span v-if="cellsOf(node)[c.id] == null" class="text-gray-400" :title="SEC_UNKNOWN">{{ __('n/a') }}</span>
+                <span v-else-if="c.warn && cellsOf(node)[c.id] > 0" class="rounded-md bg-amber-50 px-1.5 py-px text-xs font-semibold text-amber-700">{{ formatCount(cellsOf(node)[c.id]) }}</span>
+                <span v-else :class="cellsOf(node)[c.id] ? 'text-gray-700' : 'text-gray-400'">{{ formatCount(cellsOf(node)[c.id]) }}</span>
+              </td>
+              <td class="px-3 py-2.5">
+                <span class="flex items-center gap-1.5">
+                  <span class="inline-block h-[7px] w-[7px] shrink-0 rounded-full" :class="dotClass(cellsOf(node).wazuh.dot)" />
+                  <span class="text-xs" :class="textClass(cellsOf(node).wazuh.dot)">{{ cellsOf(node).wazuh.text }}</span>
+                </span>
+              </td>
             </tr>
             <ServerChildRows
               v-if="expanded.has(node.name)"
               :node="node"
+              :extra="SEC_COLS.length + 1"
               @openUnit="(u) => $emit('openUnit', node.name, u)"
               @reload="$emit('reload')"
             />
@@ -128,6 +142,12 @@
             <div class="flex items-center justify-between text-xs text-gray-500"><span>Mem</span><MeterBar v-if="memPct(node) != null" :value="memPct(node)" /><span v-else class="text-gray-400" :title="HOST_STATS_NOTE">n/a</span></div>
             <div class="flex items-center justify-between text-xs text-gray-500"><span>Disk</span><MeterBar v-if="diskPct(node) != null" :value="diskPct(node)" /><span v-else class="text-gray-400" :title="HOST_STATS_NOTE">n/a</span></div>
           </div>
+          <div v-if="cellsOf(node).update == null" class="mt-2 text-xs text-gray-500">{{ securityLine(cellsOf(node)) }}</div>
+          <div v-else class="mt-2 text-xs text-gray-500">
+            <span :class="cellsOf(node).update > 0 ? 'font-semibold text-amber-700' : ''">{{ __('Update now') }} {{ formatCount(cellsOf(node).update) }}</span>
+            &middot; <span :class="cellsOf(node).reboot > 0 ? 'font-semibold text-amber-700' : ''">{{ __('Reboot') }} {{ formatCount(cellsOf(node).reboot) }}</span>
+            &middot; {{ __('Wazuh') }} {{ cellsOf(node).wazuh.text }}
+          </div>
           <div class="mt-3 border-t border-gray-100 pt-2">
             <span class="flex items-center gap-1.5">
               <span class="inline-block h-[7px] w-[7px] shrink-0 rounded-full" :class="dotClass(statusInfo(node).dot)" />
@@ -144,17 +164,29 @@
 <script setup>
 import { ref, computed, reactive, nextTick } from 'vue';
 import { Button, FormControl } from 'frappe-ui';
-import { nodeDot, loadState, isManaged, issues, cpuPct, memPct, diskPct } from './infra-derive';
+import { nodeDot, loadState, isManaged, issues, cpuPct, memPct, diskPct, securityReady, securityIndex, securityCells, securityLine, formatCount } from './infra-derive';
+import { __ } from './i18n';
 import MeterBar from './MeterBar.vue';
 import ServerChildRows from './ServerChildRows.vue';
 
 const props = defineProps({
   nodes: { type: Array,  default: () => [] },
   view:  { type: String, default: 'list' }, // 'list' | 'cards'
+  // the hub's get_server_security answer: null while loading or when it failed
+  serverSecurity: { type: Object, default: null },
 });
 defineEmits(['open', 'add', 'openUnit', 'reload']);
 
 const HOST_STATS_NOTE = 'Host stats unavailable: the sidecar could not read the host /proc (re-run it with the host /proc + root mounts).';
+
+// Server security columns (decision D17). warn = amber only where a task is waiting.
+const SEC_COLS = [
+  { id: 'update', label: __('Update now'), hint: __('Critical and high flaws a plain update fixes'), warn: true },
+  { id: 'reboot', label: __('Reboot'), hint: __('Flaws a reboot clears'), warn: true },
+];
+const SEC_UNKNOWN = __('Not known yet');
+const secIndex = computed(() => securityIndex(props.serverSecurity));
+const cellsOf = (node) => securityCells(secIndex.value[node.name], securityReady(props.serverSecurity));
 
 const q         = ref('');
 const kindSeg   = ref('all');   // 'all' | 'press' | 'managed'

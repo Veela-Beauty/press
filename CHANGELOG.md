@@ -4,6 +4,23 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: Server security on the Infrastructure page (0.7.97)
+
+### Added
+- The server list has three columns after Status: Update now, Reboot and Wazuh. They come from
+  the Watch Tower Hub (`get_server_security`, hub 0.4.4) and are matched to a server by name. A server with no Wazuh
+  agent shows No agent; when the hub cannot be read every column shows n/a. The rows that open under a server
+  (`ServerChildRows.vue`) span the added columns.
+- Needs attention has a Servers group: the hub's open Critical and High findings (Wazuh, deploy
+  check), one row for all the client sites behind a security fix (with a link to the Updates page), then a server Wazuh cannot hear, then flaws a plain update fixes, then reboots. A client finding opens
+  that client's page in Watch Tower; findings beyond the 20 sent are counted with a link to the hub's findings list.
+  When the hub is not read, or Wazuh was not read for an hour, the box turns amber, reads Not fully checked and
+  never shows the green All clear on missing data.
+- `dashboard/src/pages/infrastructure/i18n.js`: a `__()` for the Infrastructure page (the dashboard had none).
+- Review fixes: the box says Checking server security (amber) until the first hub read settles, a failed read drops the last answer (every column n/a), a server the hub marks stale shows n/a and Not read lately and gives no Update or Reboot row, the heading and summary strings use `__()`, and the cards line is amber where a task waits.
+
+---
+
 ## 30-11-2026: A subscription token can serve several people (0.7.96)
 
 ### Changed

@@ -1,4 +1,6 @@
 // Pure view-model helpers for the infra dashboard. No Vue imports - unit-tested.
+import { __ } from './i18n';
+
 const DOWN_STATES = new Set(['stop', 'exit2', 'down']);
 const UP_STATES = new Set(['run', 'heal', 'active']);
 const STATE_LABEL = { run: 'running', heal: 'healthy', unhealth: 'unhealthy', active: 'active', stop: 'stopped', down: 'down', exit0: 'exited (0)', exit2: 'exited (non-zero)', restart: 'restarting', dead: 'dead', pause: 'paused' };
@@ -79,3 +81,113 @@ export function summary(infraNodes = []) {
     unreachable: infraNodes.filter((n) => n.health === 'unknown').length,
   };
 }
+
+// --- Server security (decision D17): the hub's get_server_security answer next to the infra tree ---
+const ENV_RANK = { Production: 0, Staging: 1, Dev: 2 };
+const count = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+export const formatCount = (n) => count(n).toLocaleString('en-US');
+const WAZUH = {
+  Connected: () => ({ text: __('Connected'), dot: 'up' }),
+  Silent: () => ({ text: __('Silent'), dot: 'down' }),
+  New: () => ({ text: __('Waiting'), dot: 'unk' }),
+};
+// A server whose own read is old, never happened or ended in an error (the hub's `stale` flag): its numbers are not known
+const NOT_READ = () => ({ text: __('Not read lately'), dot: 'warn' });
+const NO_NUMBERS = { update: null, reboot: null };
+
+export const securityReady = (p) => !!p && p.available === true;
+
+// The hub's rows by the name the infra list shows (press_server, else the agent name)
+export function securityIndex(p) {
+  const out = {};
+  if (!securityReady(p)) return out;
+  for (const s of p.servers || []) out[s.node || s.name] = s;
+  return out;
+}
+
+// What one server row of the list shows. `ready` false = the hub could not be read: everything is n/a. No row while
+// ready = the server has no Wazuh agent. A server not read yet (New) has no numbers, never zeros.
+export function securityCells(row, ready = true) {
+  if (!ready) return { ...NO_NUMBERS, wazuh: { text: __('n/a'), dot: 'unk' } };
+  if (!row) return { ...NO_NUMBERS, wazuh: { text: __('No agent'), dot: 'unk' } };
+  const wazuh = (WAZUH[row.status] || WAZUH.New)();
+  if (row.status === 'New') return { ...NO_NUMBERS, wazuh };
+  if (row.stale) return { ...NO_NUMBERS, wazuh: row.status === 'Silent' ? wazuh : NOT_READ() };
+  return { update: count(row.update_now), reboot: count(row.reboot_clears), wazuh };
+}
+
+// One text line for the Cards view
+export function securityLine(c) {
+  if (c.update == null) return `${__('Wazuh')} ${c.wazuh.text}`;
+  return [
+    `${__('Update now')} ${formatCount(c.update)}`, `${__('Reboot')} ${formatCount(c.reboot)}`, `${__('Wazuh')} ${c.wazuh.text}`,
+  ].join(' · ');
+}
+
+// Rows of the Servers group that come from a server's own numbers: Silent, then Update, then Reboot
+export function serverAttention(p) {
+  if (!securityReady(p)) return [];
+  const rows = [];
+  for (const s of p.servers || []) {
+    const base = { where: s.name, node: s.node || s.name, site: null, env: ENV_RANK[s.environment] ?? 3 };
+    const update = count(s.update_now);
+    const reboot = count(s.reboot_clears);
+    if (s.status === 'Silent') {
+      rows.push({ ...base, severity: 'Silent', label: __('Silent'), rank: 0, size: 0, what: __('Wazuh has not heard from this server for 30 minutes') });
+    }
+    const known = s.status !== 'New' && !s.stale;
+    if (known && update > 0) {
+      rows.push({ ...base, severity: 'Update', label: __('Update'), rank: 1, size: update, what: __('{0} critical or high flaws a plain update fixes', [formatCount(update)]) });
+    }
+    if (known && reboot > 0) {
+      const what = s.running_kernel
+        ? __('A reboot clears {0} flaws (running kernel {1})', [formatCount(reboot), s.running_kernel])
+        : __('A reboot clears {0} flaws', [formatCount(reboot)]);
+      rows.push({ ...base, severity: 'Reboot', label: __('Reboot'), rank: 2, size: reboot, what });
+    }
+  }
+  return rows
+    .sort((a, b) => a.rank - b.rank || a.env - b.env || b.size - a.size || a.where.localeCompare(b.where))
+    .map(({ env, rank, size, ...r }) => ({ key: `${r.severity}|${r.where}`, ...r }));
+}
+
+// The hub's open Critical and High findings, already ranked by the hub
+export function findingRows(p) {
+  if (!securityReady(p)) return [];
+  return (p.findings || []).map((f) => ({
+    key: f.name, severity: f.severity, label: __(f.severity), where: f.where, node: f.node || null, site: f.site || null,
+    source: f.source, type: f.finding_type, what: f.subject || f.finding_type,
+  }));
+}
+
+// ONE row for all the client sites behind a security fix: the per-site list is the Updates page (sub-plan 5), the
+// per-site findings stay in the hub. Nothing when the update watch is not installed or did not read its advisories.
+export function upstreamRow(p) {
+  const u = securityReady(p) ? p.upstream : null;
+  if (!u || !u.available || !(u.sites_behind > 0)) return [];
+  const n = formatCount(u.sites_behind);
+  const date = u.patch_by;
+  const what = u.sites_behind === 1
+    ? (date ? __('1 site is behind a security fix, patch by {0}', [date]) : __('1 site is behind a security fix'))
+    : (date ? __('{0} sites are behind a security fix, patch by {1}', [n, date]) : __('{0} sites are behind a security fix', [n]));
+  const severity = u.worst_severity || 'Medium';
+  return [{ key: 'Upstream|sites', severity, label: __(severity), where: __('Client sites'), node: null, site: null, link: { name: 'Watch Tower Updates' }, what }];
+}
+
+// One line above the groups when server security is not fully known: never imply clean
+export function securityNote(p, failed = false, loading = false) {
+  if (failed || (p && p.available === false)) return __('Server security is not shown: the Watch Tower Hub could not be read.');
+  if (!p) return loading ? __('Checking server security') : '';
+  if (!(p.servers || []).length) return __('No server is read by Wazuh yet, so server security is not known.');
+  if (p.reader_stale) {
+    const last = (p.servers || []).map((s) => s.last_read_at).filter(Boolean).sort().pop();
+    return last
+      ? __('Wazuh was last read {0}, so server findings may be missing.', [last.slice(0, 16)])
+      : __('Wazuh has not been read yet, so server findings may be missing.');
+  }
+  if ((p.servers || []).some((s) => s.stale)) return __('Server security is not fully known');
+  return '';
+}
+
+// The heading of the Needs attention box: green All clear only when nothing is wrong AND nothing is unknown
+export const headingState = (hasIssues, note) => (hasIssues ? 'issues' : note ? 'unsure' : 'clear');

@@ -4,10 +4,10 @@
     <div class="flex items-center gap-2">
       <span
         class="inline-block h-[7px] w-[7px] shrink-0 rounded-full"
-        :class="hasIssues ? 'bg-red-500' : 'bg-green-500'"
+        :class="state === 'issues' ? 'bg-red-500' : state === 'unsure' ? 'bg-amber-500' : 'bg-green-500'"
       />
       <h2 class="text-sm font-semibold text-gray-900">
-        {{ hasIssues ? 'Needs attention' : 'All clear' }}
+        {{ state === 'issues' ? __('Needs attention') : state === 'unsure' ? __('Not fully checked') : __('All clear') }}
       </h2>
       <span class="text-xs text-gray-500">{{ summary }}</span>
     </div>
@@ -17,6 +17,9 @@
         ? 'The security check has not run in the last 3 hours, so open ports and logins are not known.'
         : `Not checked this hour: ${skipped.join(', ')}.` }}
     </div>
+
+    <!-- Server security not fully known (hub not read, Wazuh not read lately): say so, never imply clean -->
+    <div v-if="serverNote" class="mt-2 text-xs text-gray-500">{{ serverNote }}</div>
 
     <!-- Security (prototype PRS-SP-11): first, never cut by the 4-row cap below -->
     <div v-if="security.length" class="mt-3 flex flex-col gap-2">
@@ -49,6 +52,32 @@
       <button v-if="security.length > 3" class="self-start text-xs text-blue-600 hover:underline" @click="showAllSecurity = !showAllSecurity">
         {{ showAllSecurity ? 'Show fewer' : `Show ${security.length - 3} more` }}
       </button>
+      <div v-if="serverItems.length || setup.length || down.length || over.length || servers.length" class="my-1 h-px bg-gray-200" />
+    </div>
+
+    <!-- Servers (decision D17, prototype press-server-security): Wazuh and deploy findings, one row for the sites behind a security fix, and the servers' own numbers, from the Watch Tower Hub -->
+    <div v-if="serverItems.length" class="mt-3 flex flex-col gap-2">
+      <div class="text-xs font-semibold text-gray-700">
+        {{ __('Servers') }}
+        <span class="font-normal text-gray-400">{{ __('from Wazuh and the update watch, read {0}', [serverReadTime]) }}</span>
+      </div>
+      <div v-for="r in shownServerItems" :key="r.key" class="flex items-center gap-2">
+        <span class="inline-block h-[7px] w-[7px] shrink-0 rounded-full" :class="sev(r).dot" />
+        <span class="w-[62px] shrink-0 rounded-md py-px text-center text-xs font-semibold" :class="sev(r).chip">{{ r.label }}</span>
+        <span class="w-[190px] shrink-0 truncate font-mono text-sm text-gray-900" :title="r.where">{{ r.where }}</span>
+        <span class="text-sm text-gray-700">{{ r.what }}</span>
+        <div class="flex-1" />
+        <Button v-if="r.node && knownNodes.has(r.node)" variant="subtle" @click="$emit('view', r.node)">{{ __('View') }}</Button>
+        <Button v-else-if="r.site" variant="subtle" @click="$emit('client', r.site)">{{ __('Open') }}</Button>
+        <Button v-else-if="r.link && $router.hasRoute(r.link.name)" variant="subtle" :route="r.link">{{ __('Open updates') }}</Button>
+      </div>
+      <button v-if="serverItems.length > 3" class="self-start text-xs text-blue-600 hover:underline" @click="showAllServers = !showAllServers">
+        {{ showAllServers ? __('Show fewer') : __('Show {0} more', [serverItems.length - 3]) }}
+      </button>
+      <div v-if="serverMore" class="text-xs text-gray-400">
+        {{ __('{0} more open findings are not shown.', [serverMore]) }}
+        <a :href="FINDINGS_LIST" target="_blank" rel="noopener" class="text-blue-600 hover:underline">{{ __('Open the findings list') }}</a>
+      </div>
       <div v-if="setup.length || down.length || over.length || servers.length" class="my-1 h-px bg-gray-200" />
     </div>
 
@@ -125,7 +154,8 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Button } from 'frappe-ui';
-import { issues, overloaded, unreachableServers, loadState, stateLabel } from './infra-derive';
+import { issues, overloaded, unreachableServers, loadState, stateLabel, serverAttention, findingRows, upstreamRow, securityNote, headingState } from './infra-derive';
+import { __ } from './i18n';
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
@@ -135,20 +165,41 @@ const props = defineProps({
   skipped: { type: Array, default: () => [] },
   // Gate-0 checks that failed: { name, hint }; empty when managed hosts can connect
   setup: { type: Array, default: () => [] },
+  // The hub's get_server_security answer (null while loading or when it failed) and whether the read failed
+  serverSecurity: { type: Object, default: null },
+  serverSecurityFailed: { type: Boolean, default: false },
+  serverSecurityLoading: { type: Boolean, default: false },
 });
-defineEmits(['view']);
+defineEmits(['view', 'client']);
 
 const down    = computed(() => issues(props.nodes));
 const over    = computed(() => overloaded(props.nodes));
 const servers = computed(() => unreachableServers(props.nodes));
 const triage  = computed(() => down.value.length + over.value.length + servers.value.length);
-const hasIssues = computed(() => triage.value + props.security.length + props.setup.length > 0);
+// Servers group (decision D17): hub findings first, then ONE row for the sites behind a security fix, then Silent, Update, Reboot rows from the servers' own numbers
+const serverItems = computed(() => [...findingRows(props.serverSecurity), ...upstreamRow(props.serverSecurity), ...serverAttention(props.serverSecurity)]);
+const showAllServers = ref(false);
+const shownServerItems = computed(() => (showAllServers.value ? serverItems.value : serverItems.value.slice(0, 3)));
+const serverNote = computed(() => securityNote(props.serverSecurity, props.serverSecurityFailed, props.serverSecurityLoading));
+const serverReadTime = computed(() => (props.serverSecurity?.as_of || '').slice(11, 16));
+const serverMore = computed(() => Math.max(0, (props.serverSecurity?.findings_total || 0) - (props.serverSecurity?.findings?.length || 0)));
+// Watch Tower's own lists hold site findings only, so the findings the page was not sent are reached in the hub desk (same site)
+const FINDINGS_LIST = '/app/client-finding?status=Open&source=%5B%22in%22%2C%5B%22Wazuh%22%2C%22Pipeline%22%5D%5D&severity=%5B%22in%22%2C%5B%22Critical%22%2C%22High%22%5D%5D';
+// A View button only for a server that is in the list below
+const knownNodes = computed(() => new Set(props.nodes.map((n) => n.name)));
+const hasIssues = computed(() => triage.value + props.security.length + props.setup.length + serverItems.value.length > 0);
+// 'unsure' = nothing known is wrong but server security is not fully known: amber, never the green All clear
+const state = computed(() => headingState(hasIssues.value, serverNote.value));
 const showAllSecurity = ref(false);
 const shownSecurity = computed(() => (showAllSecurity.value ? props.security : props.security.slice(0, 3)));
 const setupOpen = ref(false);
 
 // Severity is written as text (the chip); the dot repeats it for a quick scan.
 const SEV = {
+  Critical: { dot: 'bg-red-600',   chip: 'bg-red-100 text-red-800' },
+  Silent:   { dot: 'bg-red-500',   chip: 'bg-red-50 text-red-700' },
+  Update:   { dot: 'bg-amber-500', chip: 'bg-amber-50 text-amber-700' },
+  Reboot:   { dot: 'bg-amber-500', chip: 'bg-amber-50 text-amber-700' },
   High:   { dot: 'bg-red-500',   chip: 'bg-red-50 text-red-700' },
   Medium: { dot: 'bg-amber-500', chip: 'bg-amber-50 text-amber-700' },
   Low:    { dot: 'bg-gray-400',  chip: 'bg-gray-100 text-gray-700' },
@@ -166,14 +217,18 @@ const checkedTime = computed(() => {
 });
 // Only the counts that are not zero: "7 security risks, 1 overloaded"
 const summary = computed(() => {
+  if (state.value === 'unsure') return __('Nothing else is wrong, but server security is not known.');
   if (!hasIssues.value) {
-    return `Nothing needs attention.${props.checkedAt ? ` Security checked from outside ${checkedTime.value}.` : ''}`;
+    return props.checkedAt
+      ? `${__('Nothing needs attention.')} ${__('Security checked from outside {0}.', [checkedTime.value])}`
+      : __('Nothing needs attention.');
   }
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   return [
-    [props.security.length, 'security risk', 'security risks'], [props.setup.length, 'setup step', 'setup steps'],
-    [down.value.length, 'down', 'down'],
-    [servers.value.length, 'unreachable', 'unreachable'], [over.value.length, 'overloaded', 'overloaded'],
+    [props.security.length, __('security risk'), __('security risks')], [props.setup.length, __('setup step'), __('setup steps')],
+    [serverItems.value.length, __('server issue'), __('server issues')],
+    [down.value.length, __('down'), __('down')],
+    [servers.value.length, __('unreachable'), __('unreachable')], [over.value.length, __('overloaded'), __('overloaded')],
   ].filter(([n]) => n).map(([n, one, many]) => plural(n, one, many)).join(', ');
 });
 
