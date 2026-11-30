@@ -81,8 +81,28 @@
 							<p class="-mt-2 text-xs" :class="flowError ? 'text-red-600' : 'text-gray-500'" aria-live="polite" data-testid="secret-hint">{{ flowError || secretHint }}</p>
 							<template v-if="isTokenFlow">
 								<FormControl type="select" label="Only for (person)" v-model="f.only_for_seat" :options="seatOptions" />
-								<p class="-mt-2 text-xs text-gray-500">Only this person’s Claude Code can use it. One person per subscription.</p>
+								<p class="-mt-2 text-xs text-gray-500">The first person. Required.</p>
 								<p v-if="seatsError" class="-mt-2 text-xs text-red-600" role="alert">Could not load the seat list. Close and try again.</p>
+							<div data-testid="more-people">
+								<label id="more-people-label" class="mb-1 block text-xs text-gray-600">Also for (people)</label>
+								<details>
+									<summary id="more-people-summary" style="list-style: none" class="flex h-10 cursor-pointer items-center justify-between rounded border border-gray-300 bg-gray-50 px-3 text-sm" aria-labelledby="more-people-label more-people-count" aria-describedby="more-people-hint">
+										<span id="more-people-count" aria-live="polite" data-testid="more-people-count">{{ morePeople.length ? morePeople.length + ' selected' : 'None' }}</span>
+										<span aria-hidden="true" class="text-[11px] text-gray-400">v</span>
+									</summary>
+									<div class="mt-2 space-y-2 rounded border border-gray-300 bg-gray-50 p-2">
+										<input v-model="peopleQuery" type="search" aria-label="Search people" placeholder="Search people" autocomplete="off" class="h-9 w-full rounded border border-gray-300 bg-white px-3 text-sm" data-testid="people-search" />
+										<div role="group" aria-labelledby="more-people-label" class="max-h-36 overflow-y-auto rounded border border-gray-200 bg-white">
+											<label v-for="p in peopleChoices" :key="p.value" class="flex min-h-9 cursor-pointer items-center gap-2 border-t border-gray-200 px-2.5 text-sm first:border-t-0 hover:bg-gray-50">
+												<input v-model="morePeople" type="checkbox" :value="p.value" class="h-4 w-4" />
+												<span>{{ p.label }}</span>
+											</label>
+											<p v-if="!peopleChoices.length" class="p-2.5 text-xs text-gray-500">No one matches.</p>
+										</div>
+									</div>
+								</details>
+								<p id="more-people-hint" class="mt-1 text-xs text-gray-500">Optional. Anthropic allows one person per subscription: you take that risk. Everyone shares the plan’s limits.</p>
+							</div>
 							</template>
 							<FormControl label="Account label" v-model="f.label" placeholder="e.g. Z.AI #2" />
 							<p class="-mt-2 text-xs text-gray-500">A name for you. Shown in the Providers list.</p>
@@ -160,7 +180,7 @@ export default {
 	components: { Button, Dialog, FormControl },
 	data() {
 		return {
-			providers: [], ownUse: [], catalog: [], seats: [], loading: false, show: false, stepsOpen: true, seatsError: false,
+			providers: [], ownUse: [], catalog: [], seats: [], loading: false, show: false, stepsOpen: true, seatsError: false, morePeople: [], peopleQuery: '',
 			f: EMPTY(), codex: null, _timer: null,
 			busy: { connect: false, claude: false, codex: false, paste: false },
 		};
@@ -175,6 +195,11 @@ export default {
 		steps() { return (this.catalogRow && this.catalogRow.how_to) || []; },
 		stepsOnly() { return this.authClass === 'own_cli'; },
 		isTokenFlow() { return this.f.provider === 'claude_token'; },
+		peopleChoices() {
+			const first = fromChoice(this.f.only_for_seat);
+			const q = (this.peopleQuery || '').trim().toLowerCase();
+			return seatChoices(this.seats).filter((p) => p.value !== first && (!q || p.label.toLowerCase().includes(q)));
+		},
 		modelOptions() { return ((this.catalogRow && this.catalogRow.model_names) || []).map((n) => ({ label: n, value: n })); },
 		secretLabel() { return this.isTokenFlow ? 'Subscription token' : 'API key'; },
 		secretPlaceholder() { return this.isTokenFlow ? 'paste the token from claude setup-token' : 'paste the provider API key'; },
@@ -192,7 +217,11 @@ export default {
 		seatOptions() { return [{ label: 'Choose a person', value: NONE }, ...seatChoices(this.seats)]; },
 	},
 	watch: {
-		show(on) { if (!on) { this.f.token = ''; this.f.codexAuthJson = ''; } },
+		show(on) { if (!on) { this.f.token = ''; this.f.codexAuthJson = ''; this.morePeople = []; this.peopleQuery = ''; } },
+		'f.only_for_seat'(value) {
+			const first = fromChoice(value);
+			if (first) this.morePeople = this.morePeople.filter((x) => x !== first);
+		},
 	},
 	mounted() { this.load(); },
 	beforeUnmount() { this.stopPoll(); },
@@ -210,6 +239,8 @@ export default {
 		},
 		async openAdd(prefillModel) {
 			this.f = EMPTY();
+			this.morePeople = [];
+			this.peopleQuery = '';
 			this.f.serve_as_model = prefillModel || '';
 			this.codex = null;
 			if (!this.catalog.length) {
@@ -226,6 +257,8 @@ export default {
 			this.f.token = '';
 			this.f.codexAuthJson = '';
 			this.f.only_for_seat = NONE;
+			this.morePeople = [];
+			this.peopleQuery = '';
 			// a name typed or mapped for the previous provider never carries over
 			this.f.serve_as_model = this.isTokenFlow && this.modelOptions.length ? this.modelOptions[0].value : '';
 			if (this.isTokenFlow) this.loadSeats();
@@ -240,7 +273,7 @@ export default {
 				await call('sanad_ai_control_center.api.connect_account', {
 					provider: f.provider, token: f.token, account_label: f.label || f.provider,
 					serve_as_model: f.serve_as_model, weight: f.weight || 1, monthly_budget: f.monthly_budget || null,
-					...(this.isTokenFlow ? { only_for_seat: f.only_for_seat } : {}),
+					...(this.isTokenFlow ? { only_for_seat: f.only_for_seat, more_seats: this.morePeople } : {}),
 				});
 				toast.success('Provider connected to the gateway pool');
 				this.show = false; this.load();
