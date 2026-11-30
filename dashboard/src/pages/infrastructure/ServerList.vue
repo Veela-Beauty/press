@@ -89,7 +89,7 @@
               </td>
               <td class="py-2.5 pr-3 font-mono font-medium text-gray-900">
                 {{ node.name }}
-                <Button v-if="onMap(node)" class="ml-2 font-sans" :aria-label="__('Open {0} in the map', [node.name])" @click.stop="$emit('map', node.name)">{{ __('Map') }}</Button>
+                <Button v-if="onMap(node)" class="ml-2 font-sans" :aria-label="__('Open {0} in the map', [node.name])" @click.stop="$emit('map', node.name)" @keydown.enter.stop @keydown.space.stop>{{ __('Map') }}</Button>
               </td>
               <td class="px-3 py-2.5">
                 <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="isManaged(node) ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600'">

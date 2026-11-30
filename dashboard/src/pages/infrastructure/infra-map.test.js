@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapHosts, stacksOf, sharedNetworks, stackState, boxHeight, layout, edges, matches, netLabel, BOX, rankHosts } from './infra-map';
+import { mapHosts, stacksOf, sharedNetworks, stackState, boxHeight, layout, edges, matches, netLabel, BOX, rankHosts, viewQuery } from './infra-map';
 
 const unit = (name, stack, extra = {}) => ({
   name, kind: 'container', sub: `docker.io/library/${name}:1`, state: 'run', _id: name.padEnd(12, 'a'), stack,
@@ -130,6 +130,15 @@ describe('server picker order (prototype PRS-SP-33)', () => {
 
   it('never counts a server the monitoring has not read yet, and works with no security answer', () => {
     expect(rankHosts(nodes, null).map((h) => h.name)).toEqual(['lost', 'sandbox', 'lipton', 'prod', 'quiet-a', 'quiet-b']);
+  });
+});
+
+describe('Servers tab address', () => {
+  it('writes view and server together, and nothing for List', () => {
+    expect(viewQuery('list', 'press-f1')).toEqual({ view: undefined, server: undefined });
+    expect(viewQuery('cards', 'press-f1')).toEqual({ view: 'cards', server: undefined });
+    expect(viewQuery('map', 'press-f1')).toEqual({ view: 'map', server: 'press-f1' });
+    expect(viewQuery('map', '')).toEqual({ view: 'map', server: undefined });
   });
 });
 

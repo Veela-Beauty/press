@@ -61,14 +61,15 @@ describe('Map with many servers (prototype PRS-SP-33)', () => {
 
   it('opens on the server needing attention most, fixed once the security answer is in', () => {
     expect(mapSrc).toContain('const ranked = computed(() => rankHosts(props.nodes, props.serverSecurity));');
-    expect(mapSrc).toContain('if (!server.value && first && !loading) server.value = first;');
+    expect(mapSrc).toContain('if (!byName(server.value) && first && !loading) server.value = first;');
   });
 
   it('keeps the view and the server in the address, and List and Cards open a server in the map', () => {
-    expect(script).toContain("view: v === 'list' ? undefined : v");
-    expect(script).toContain('router.replace({ query: { ...route.query, server: name } })');
+    expect(script).toContain('const want = viewQuery(v, s);');
+    expect(script).toContain('router.replace({ query: { ...route.query, ...want } })');
+    expect(script).toContain('watch([view, mapServer]');
     expect(template).toContain('@map="onMap"');
-    expect(template).toContain(':initial-server="mapStart"');
+    expect(template).toContain(':initial-server="mapServer"');
     expect(listSrc.match(/\$emit\('map', node\.name\)/g)).toHaveLength(2);
   });
 });

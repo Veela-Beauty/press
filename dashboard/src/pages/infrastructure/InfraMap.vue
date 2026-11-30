@@ -39,6 +39,9 @@
       @pointercancel="onUp"
     >
       <div v-if="!hosts.length" class="p-6 text-sm text-gray-600">{{ __('No managed Docker server yet. Add one with Add host in the List view.') }}</div>
+      <div v-else-if="!host" class="flex gap-4 p-6" :aria-label="__('Loading')">
+        <div v-for="i in 3" :key="i" class="h-24 w-64 animate-pulse rounded-md bg-gray-200" />
+      </div>
       <div v-else-if="!stacks.length" class="p-6 text-sm text-gray-600">
         {{ host.health === 'unknown' ? __('{0} could not be read: {1}', [host.name, host.last_error || __('no answer')]) : __('No containers on {0}', [host.name]) }}
       </div>
@@ -153,9 +156,10 @@ const ranked = computed(() => rankHosts(props.nodes, props.serverSecurity));
 const server = ref(props.initialServer || '');
 // No server chosen yet: the one needing attention most. It is fixed once the security answer is in, so a poll never
 // moves the map to another server under the reader.
-const host = computed(() => hosts.value.find((h) => h.name === (server.value || ranked.value[0]?.name)) || hosts.value[0] || null);
+const byName = (name) => hosts.value.find((h) => h.name === name) || null;
+const host = computed(() => byName(server.value) || (props.securityLoading ? null : byName(ranked.value[0]?.name)));
 watch([() => ranked.value[0]?.name, () => props.securityLoading], ([first, loading]) => {
-  if (!server.value && first && !loading) server.value = first;
+  if (!byName(server.value) && first && !loading) server.value = first;
 }, { immediate: true });
 const stacks = computed(() => stacksOf(host.value));
 const nets = computed(() => sharedNetworks(stacks.value));
@@ -341,7 +345,7 @@ async function show(name, unit) {
 }
 defineExpose({ show, hasHost: (name) => hosts.value.some((h) => h.name === name) });
 
-watch(() => host.value?.name, (name) => emit('server', name || ''), { immediate: true });
+watch(() => host.value?.name, (name) => { if (name) emit('server', name); }, { immediate: true });
 
 // Fit once the first server has data (the tree loads after the page)
 watch(() => host.value?.name && stacks.value.length > 0, async (ready, was) => {

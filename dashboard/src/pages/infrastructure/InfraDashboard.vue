@@ -136,7 +136,7 @@
           :nodes="allNodes"
           :server-security="secData"
           :security-loading="secLoading"
-          :initial-server="mapStart"
+          :initial-server="mapServer"
           :missing="notOnMap"
           @server="onMapServer"
           @add="onAdd"
@@ -170,7 +170,7 @@ import { TAB_STRIP_PANEL_TOP, TAB_STRIP_DIVIDER, tabClass } from '../../componen
 import { topbarCrumbsEl } from '../../components/topbar';
 import { useInfraTree, useGate0Status, useSecurityFindings, useServerSecurity } from './infra-api';
 import { isManaged, serverSecurityFor } from './infra-derive';
-import { mapHosts } from './infra-map';
+import { mapHosts, viewQuery } from './infra-map';
 import ServerList from './ServerList.vue';
 import InfraMap from './InfraMap.vue';
 import NeedsAttention from './NeedsAttention.vue';
@@ -226,8 +226,7 @@ const view       = ref(VIEWS.some((v) => v.id === route.query.view) ? route.quer
 const fresh      = ref('just now');
 const serverList = ref(null);
 const infraMap   = ref(null);
-const mapServer  = ref('');       // the server open in the map
-const mapStart   = ref(String(route.query.server || ''));   // the server the map opens on
+const mapServer  = ref(String(route.query.server || ''));   // the server open in the map, from the address at first
 const logHost    = ref('');
 const logUnitKey = ref(null);      // _id (or name) of the unit whose drawer is open
 // Resolved from the live tree so the drawer follows each 15 s poll instead of a snapshot.
@@ -290,15 +289,18 @@ function onOpenUnit(host, unit) {
 
 // --- The map: its server and view in the address; List and Cards open a server's map ---
 const notOnMap = computed(() => allNodes.value.length - mapHosts(allNodes.value).length);
-watch(view, (v) => {
-  router.replace({ query: { ...route.query, view: v === 'list' ? undefined : v, server: v === 'map' ? mapServer.value || undefined : undefined } });
+// Both keys in every write: two writes in a row each carry the view, so the second never drops the first's
+watch([view, mapServer], ([v, s]) => {
+  const want = viewQuery(v, s);
+  if ((route.query.view || undefined) !== want.view || (route.query.server || undefined) !== want.server) {
+    router.replace({ query: { ...route.query, ...want } });
+  }
 });
 function onMapServer(name) {
   mapServer.value = name;
-  if (view.value === 'map' && name && route.query.server !== name) router.replace({ query: { ...route.query, server: name } });
 }
 function onMap(name) {
-  mapStart.value = name;
+  mapServer.value = name;
   view.value = 'map';
 }
 

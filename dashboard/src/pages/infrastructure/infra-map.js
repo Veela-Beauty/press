@@ -173,3 +173,8 @@ export function rankHosts(nodes, security) {
   ];
 }
 
+// The address keys of the Servers tab: ?view=cards, ?view=map&server=<name>; List is the default and writes nothing
+export const viewQuery = (view, server) => ({
+  view: view === 'list' ? undefined : view,
+  server: view === 'map' ? server || undefined : undefined,
+});
