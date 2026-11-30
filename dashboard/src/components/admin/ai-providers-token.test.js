@@ -2,23 +2,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { h } from 'vue';
-import { isSubscriptionToken, seatChoices } from './policies-derive';
+import { isSubscriptionToken, seatChoices, stepParts } from './policies-derive';
 
 const calls = (globalThis.__providerCalls = { log: [], handler: null });
 
 vi.mock('frappe-ui', () => ({
 	call: (method, args) => { globalThis.__providerCalls.log.push([method, args]); return globalThis.__providerCalls.handler(method, args); },
-	Dialog: { props: ['modelValue'], render() { return this.modelValue ? h('div', [this.$slots['body-content']?.(), this.$slots.actions?.()]) : null; } },
-	Button: { emits: ['click'], render() { return h('button', { onClick: (e) => this.$emit('click', e) }, this.$slots.default?.()); } },
+	Dialog: { props: ['modelValue', 'options'], render() { return this.modelValue ? h('div', { 'data-size': this.options?.size }, [this.$slots['body-content']?.(), this.$slots.actions?.()]) : null; } },
+	Button: { props: ['disabled'], emits: ['click'], render() { return h('button', { disabled: this.disabled, onClick: (e) => this.$emit('click', e) }, this.$slots.default?.()); } },
 	FormControl: {
-		inheritAttrs: false,
 		props: ['label', 'modelValue', 'type', 'options'],
 		emits: ['update:modelValue'],
 		render() {
 			const tag = this.type === 'select' ? 'select' : 'input';
+			const set = (e) => this.$emit('update:modelValue', e.target.value);
 			return h('div', [
 				h('label', this.label),
-				h(tag, { 'data-label': this.label, value: this.modelValue, onInput: (e) => this.$emit('update:modelValue', e.target.value) },
+				h(tag, { 'data-label': this.label, value: this.modelValue, onInput: set, onChange: set },
 					(this.options || []).map((o) => h('option', { value: o.value }, o.label))),
 			]);
 		},
@@ -28,7 +28,15 @@ vi.mock('vue-sonner', () => ({ toast: { error: (...a) => globalThis.__toastErr?.
 
 import AiProviders from './AiProviders.vue';
 
-const catalog = [{ provider_key: 'anthropic', label: 'Anthropic API', auth_class: 'api_key' }];
+const catalog = [
+	{ provider_key: 'anthropic', label: 'Anthropic API key', auth_class: 'api_key', model_names: ['claude-sonnet'],
+		how_to: ['Open the Anthropic Console and sign in.', 'Go to Settings, then API keys, then Create key.'] },
+	{ provider_key: 'claude_token', label: 'Claude subscription token', auth_class: 'api_key',
+		model_names: ['claude-opus-own', 'claude-sonnet-own', 'claude-haiku-own'],
+		how_to: ['Run `claude setup-token` and copy the token.', 'Paste it in Subscription token.'] },
+	{ provider_key: 'antigravity', label: 'Google AI (Antigravity CLI)', auth_class: 'own_cli', model_names: [],
+		how_to: ['Run `agy` and sign in with a personal Google account.'] },
+];
 const seats = [
 	{ name: 'AGSEAT-00001', user: 'owner@example.com', subscription: 'basher.example', status: 'active' },
 	{ name: 'AGSEAT-00009', user: 'gone@example.com', subscription: 'basher.example', status: 'revoked' },
@@ -41,16 +49,18 @@ const handler = (method) => {
 	return Promise.resolve({});
 };
 const field = (w, label) => w.find(`[data-label="${label}"]`);
+const button = (w, text) => w.findAll('button').find((b) => b.text() === text);
 const open = async () => {
 	calls.handler = handler;
 	const w = mount(AiProviders, { attachTo: document.body });
 	await flushPromises();
-	await w.findAll('button').find((b) => b.text() === 'Add account').trigger('click');
+	await button(w, 'Add account').trigger('click');
 	await flushPromises();
 	return w;
 };
+const choose = async (w, provider) => { await field(w, 'Provider').setValue(provider); await flushPromises(); };
 
-describe('providers-token helpers', () => {
+describe('providers helpers', () => {
 	it('detects a subscription token by prefix only', () => {
 		expect(isSubscriptionToken('sk-ant-oat01-abc')).toBe(true);
 		expect(isSubscriptionToken('  sk-ant-oat01-abc')).toBe(true);
@@ -62,27 +72,189 @@ describe('providers-token helpers', () => {
 		expect(seatChoices(seats)).toEqual([{ label: 'owner@example.com (basher.example)', value: 'AGSEAT-00001' }]);
 		expect(seatChoices(undefined)).toEqual([]);
 	});
+	it('splits a guide step into text and code parts', () => {
+		expect(stepParts('Run `agy` and sign in.')).toEqual([
+			{ code: false, text: 'Run ' }, { code: true, text: 'agy' }, { code: false, text: ' and sign in.' },
+		]);
+		expect(stepParts('No command here.')).toEqual([{ code: false, text: 'No command here.' }]);
+		expect(stepParts(undefined)).toEqual([]);
+	});
 });
 
-describe('AiProviders add account: Only for (person)', () => {
-	beforeEach(() => { document.body.innerHTML = ''; calls.log.length = 0; });
+describe('AiProviders add account: the guide', () => {
+	beforeEach(() => { document.body.innerHTML = ''; calls.log.length = 0; globalThis.__toastErr = undefined; });
 
-	it('is hidden for an empty box and for an API key', async () => {
+	it('shows the provider steps, commands as code, and changes them with the provider', async () => {
 		const w = await open();
-		expect(field(w, 'Only for (person)').exists()).toBe(false);
-		await field(w, 'API key').setValue('sk-ant-api03-xyz');
-		expect(field(w, 'Only for (person)').exists()).toBe(false);
+		expect(w.find('[data-testid="guide-steps"]').text()).toContain('Open the Anthropic Console and sign in.');
+		await choose(w, 'claude_token');
+		const steps = w.find('[data-testid="guide-steps"]');
+		expect(steps.text()).toContain('Paste it in Subscription token.');
+		expect(steps.find('code').text()).toBe('claude setup-token');
 	});
 
-	it('appears for a token with a one-line hint and the live seats', async () => {
+	it('the Google row has steps and a Close button, no key, no model and no connect', async () => {
+		const w = await open();
+		await choose(w, 'antigravity');
+		expect(w.find('[data-testid="guide-steps"]').text()).toContain('Run');
+		expect(w.text()).toContain('No key is stored here.');
+		expect(field(w, 'API key').exists()).toBe(false);
+		expect(field(w, 'Serve as model').exists()).toBe(false);
+		expect(button(w, 'Test & connect')).toBeUndefined();
+		expect(button(w, 'Close')).toBeDefined();
+		expect(w.find('[data-size]').attributes('data-size')).toBe('3xl');
+		await button(w, 'Close').trigger('click');
+		await flushPromises();
+		expect(w.find('[data-testid="guide-steps"]').exists()).toBe(false);
+	});
+
+	it('the API key flow keeps Weight and Monthly budget and uses the wide dialog', async () => {
+		const w = await open();
+		expect(w.find('[data-size]').attributes('data-size')).toBe('5xl');
+		expect(field(w, 'API key').exists()).toBe(true);
+		expect(field(w, 'Weight').exists()).toBe(true);
+		expect(field(w, 'Monthly budget (USD)').exists()).toBe(true);
+		expect(field(w, 'Only for (person)').exists()).toBe(false);
+		expect(w.text()).toContain('2 gets twice as many as 1.');
+		expect(w.text()).toContain('It does not stop requests.');
+	});
+});
+
+describe('AiProviders add account: the subscription token flow', () => {
+	beforeEach(() => { document.body.innerHTML = ''; calls.log.length = 0; globalThis.__toastErr = undefined; });
+
+	it('names the field, shows the person with the live seats, picks the model, hides Weight and budget', async () => {
+		const w = await open();
+		await choose(w, 'claude_token');
+		expect(field(w, 'Subscription token').exists()).toBe(true);
+		expect(field(w, 'API key').exists()).toBe(false);
+		expect(field(w, 'Only for (person)').findAll('option').map((o) => o.text())).toEqual(['Choose a person', 'owner@example.com (basher.example)']);
+		expect(field(w, 'Only for (person)').element.value).toBe('__none__');
+		expect(field(w, 'Serve as model').findAll('option').map((o) => o.text())).toEqual(['claude-opus-own', 'claude-sonnet-own', 'claude-haiku-own']);
+		expect(field(w, 'Serve as model').element.value).toBe('claude-opus-own');
+		expect(field(w, 'Weight').exists()).toBe(false);
+		expect(field(w, 'Monthly budget (USD)').exists()).toBe(false);
+	});
+
+	it('refuses an API key in the token flow and a token in the API key flow, with a plain message', async () => {
 		const w = await open();
 		await field(w, 'API key').setValue('sk-ant-oat01-xyz');
 		await flushPromises();
-		expect(field(w, 'Only for (person)').exists()).toBe(true);
-		expect(w.text()).toContain('A subscription is for one person only.');
-		expect(field(w, 'Only for (person)').findAll('option').map((o) => o.text())).toEqual(['Choose a person', 'owner@example.com (basher.example)']);
-		expect(field(w, 'Only for (person)').element.value).toBe('__none__');
+		expect(w.find('[data-testid="secret-hint"]').text()).toBe('This is a subscription token. Choose “Claude subscription token” in Provider.');
+		expect(button(w, 'Test & connect').attributes('disabled')).toBeDefined();
+		await choose(w, 'claude_token');
+		await field(w, 'Subscription token').setValue('sk-ant-api03-xyz');
+		await flushPromises();
+		expect(w.find('[data-testid="secret-hint"]').text()).toBe('This is not a subscription token. It starts with sk-ant-oat01-.');
+		expect(button(w, 'Test & connect').attributes('disabled')).toBeDefined();
+		await field(w, 'Subscription token').setValue('sk-ant-oat01-xyz');
+		await flushPromises();
+		expect(w.find('[data-testid="secret-hint"]').text()).toBe('From claude setup-token. Starts with sk-ant-oat01-.');
+		expect(button(w, 'Test & connect').attributes('disabled')).toBeUndefined();
 	});
+
+	it('clears what was pasted when the provider changes', async () => {
+		const w = await open();
+		await field(w, 'API key').setValue('sk-ant-api03-xyz');
+		await choose(w, 'claude_token');
+		expect(field(w, 'Subscription token').element.value).toBe('');
+	});
+
+	it('sends the person and the mapped model with a token, and no person with an API key', async () => {
+		const w = await open();
+		await choose(w, 'claude_token');
+		await field(w, 'Subscription token').setValue('sk-ant-oat01-xyz');
+		await field(w, 'Only for (person)').setValue('AGSEAT-00001');
+		await button(w, 'Test & connect').trigger('click');
+		await flushPromises();
+		const sent = calls.log.find(([m]) => m.endsWith('connect_account'))[1];
+		expect(sent).toMatchObject({ provider: 'claude_token', only_for_seat: 'AGSEAT-00001', serve_as_model: 'claude-opus-own' });
+		calls.log.length = 0;
+		await button(w, 'Add account').trigger('click');
+		await flushPromises();
+		await field(w, 'Serve as model').setValue('claude-sonnet');
+		await field(w, 'API key').setValue('sk-ant-api03-xyz');
+		await button(w, 'Test & connect').trigger('click');
+		await flushPromises();
+		const api = calls.log.find(([m]) => m.endsWith('connect_account'))[1];
+		expect(api.provider).toBe('anthropic');
+		expect(api.only_for_seat).toBeUndefined();
+	});
+
+	it('a token without a person is not sent', async () => {
+		const errors = [];
+		globalThis.__toastErr = (m) => errors.push(m);
+		const w = await open();
+		await choose(w, 'claude_token');
+		await field(w, 'Subscription token').setValue('sk-ant-oat01-xyz');
+		await flushPromises();
+		await button(w, 'Test & connect').trigger('click');
+		await flushPromises();
+		expect(calls.log.some(([m]) => m.endsWith('connect_account'))).toBe(false);
+		expect(errors.join(' ')).toContain('Only for (person)');
+	});
+});
+
+describe('AiProviders add account: review cases', () => {
+	beforeEach(() => { document.body.innerHTML = ''; calls.log.length = 0; globalThis.__toastErr = undefined; });
+	const seatCalls = () => calls.log.filter(([m]) => m.endsWith('get_governance_overview')).length;
+
+	it('a model name from the token flow never carries over to the API key flow', async () => {
+		const w = await open();
+		await choose(w, 'claude_token');
+		expect(field(w, 'Serve as model').element.value).toBe('claude-opus-own');
+		await choose(w, 'anthropic');
+		expect(field(w, 'Serve as model').element.value).toBe('');
+	});
+
+	it('a blank or spaces-only token is not sent', async () => {
+		const errors = [];
+		globalThis.__toastErr = (m) => errors.push(m);
+		const w = await open();
+		await field(w, 'Serve as model').setValue('claude-sonnet');
+		await field(w, 'API key').setValue('   ');
+		await button(w, 'Test & connect').trigger('click');
+		await flushPromises();
+		expect(calls.log.some(([m]) => m.endsWith('connect_account'))).toBe(false);
+		expect(errors.join(' ')).toContain('API key');
+	});
+
+	it('reloads the seat list each time the token flow is entered', async () => {
+		const w = await open();
+		await choose(w, 'claude_token');
+		const first = seatCalls();
+		expect(first).toBeGreaterThan(0);
+		await choose(w, 'anthropic');
+		await choose(w, 'claude_token');
+		expect(seatCalls()).toBeGreaterThan(first);
+	});
+
+	it('says so when the seat list cannot be loaded', async () => {
+		const w = await open();
+		calls.handler = (method) => (method.endsWith('get_governance_overview') ? Promise.reject(new Error('down')) : handler(method));
+		await choose(w, 'claude_token');
+		expect(w.text()).toContain('Could not load the seat list.');
+	});
+
+	it('announces the refusal in a live region and gives the disabled button its reason', async () => {
+		const w = await open();
+		await field(w, 'API key').setValue('sk-ant-oat01-xyz');
+		await flushPromises();
+		expect(w.find('[data-testid="secret-hint"]').attributes('aria-live')).toBe('polite');
+		expect(button(w, 'Test & connect').attributes('title')).toContain('subscription token');
+	});
+
+	it('forgets a pasted token when the dialog closes', async () => {
+		const w = await open();
+		await field(w, 'API key').setValue('sk-ant-api03-xyz');
+		await button(w, 'Cancel').trigger('click');
+		await flushPromises();
+		expect(w.vm.f.token).toBe('');
+	});
+});
+
+describe('AiProviders table', () => {
+	beforeEach(() => { document.body.innerHTML = ''; calls.log.length = 0; });
 
 	it('shows a lock badge with the person on a locked account in the table', async () => {
 		calls.handler = (method) => {
@@ -99,38 +271,5 @@ describe('AiProviders add account: Only for (person)', () => {
 		const badges = w.findAll('[data-testid="only-for-badge"]');
 		expect(badges.length).toBe(1);
 		expect(badges[0].text()).toBe('Only for owner@example.com (basher.example)');
-	});
-
-	it('sends only_for_seat with a token, and not at all with an API key', async () => {
-		const w = await open();
-		await field(w, 'Serve as model').setValue('claude-opus-own');
-		await field(w, 'API key').setValue('sk-ant-oat01-xyz');
-		await flushPromises();
-		await field(w, 'Only for (person)').setValue('AGSEAT-00001');
-		await w.findAll('button').find((b) => b.text() === 'Test & connect').trigger('click');
-		await flushPromises();
-		const sent = calls.log.find(([m]) => m.endsWith('connect_account'))[1];
-		expect(sent.only_for_seat).toBe('AGSEAT-00001');
-		calls.log.length = 0;
-		await w.findAll('button').find((b) => b.text() === 'Add account').trigger('click');
-		await flushPromises();
-		await field(w, 'Serve as model').setValue('claude-sonnet');
-		await field(w, 'API key').setValue('sk-ant-api03-xyz');
-		await w.findAll('button').find((b) => b.text() === 'Test & connect').trigger('click');
-		await flushPromises();
-		expect(calls.log.find(([m]) => m.endsWith('connect_account'))[1].only_for_seat).toBeUndefined();
-	});
-
-	it('a token without a person is not sent', async () => {
-		const errors = [];
-		globalThis.__toastErr = (m) => errors.push(m);
-		const w = await open();
-		await field(w, 'Serve as model').setValue('claude-opus-own');
-		await field(w, 'API key').setValue('sk-ant-oat01-xyz');
-		await flushPromises();
-		await w.findAll('button').find((b) => b.text() === 'Test & connect').trigger('click');
-		await flushPromises();
-		expect(calls.log.some(([m]) => m.endsWith('connect_account'))).toBe(false);
-		expect(errors.join(' ')).toContain('Only for (person)');
 	});
 });

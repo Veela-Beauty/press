@@ -59,61 +59,90 @@
 		</div>
 
 		<!-- Unified Add-account dialog -->
-		<Dialog :options="{ title: 'Add account', size: 'md' }" v-model="show">
+		<Dialog :options="{ title: 'Add account', size: stepsOnly ? '3xl' : '5xl' }" v-model="show">
 			<template #body-content>
-				<div class="space-y-3">
-					<FormControl type="select" label="Provider" v-model="f.provider" :options="providerOptions" :disabled="!!codex" @change="onProvider" />
-
-					<!-- api_key (gateway pool) -->
-					<template v-if="authClass === 'api_key'">
-						<FormControl type="password" label="API key" v-model="f.token" placeholder="paste the provider API key" />
-						<template v-if="isToken">
-							<FormControl type="select" label="Only for (person)" v-model="f.only_for_seat" :options="seatOptions" />
-							<p class="-mt-2 text-xs text-gray-500">A subscription is for one person only.</p>
-						</template>
-						<FormControl label="Account label" v-model="f.label" placeholder="e.g. Z.AI #2" />
-						<FormControl label="Serve as model" v-model="f.serve_as_model" placeholder="glm-4.5-air" />
-						<div class="grid grid-cols-2 gap-3">
-							<FormControl type="number" label="Weight" v-model="f.weight" placeholder="1" />
-							<FormControl type="number" label="Monthly budget (USD)" v-model="f.monthly_budget" placeholder="optional" />
-						</div>
-						<p class="text-xs text-gray-400">Two accounts with the same “Serve as model” load-balance by weight.</p>
-					</template>
-
-					<!-- Claude (own-use) -->
-					<template v-else-if="authClass === 'personal_only'">
-						<FormControl label="Label" v-model="f.label" placeholder="e.g. Claude Max #1" />
-						<FormControl label="Assign to team" v-model="f.team" placeholder="team name (optional)" />
-						<FormControl type="password" label="Claude OAuth token" v-model="f.token" placeholder="run `claude setup-token`, paste here" />
-						<p class="text-xs text-gray-400">Own-use: your Claude Max subscription. Stored encrypted; never pooled or billed.</p>
-					</template>
-
-					<!-- ChatGPT (own-use) -->
-					<template v-else-if="authClass === 'chatgpt_oauth'">
-						<FormControl label="Label" v-model="f.label" placeholder="e.g. ChatGPT #1" :disabled="!!codex" />
-						<FormControl label="Assign to team" v-model="f.team" placeholder="team name (optional)" :disabled="!!codex" />
-						<div v-if="codex" class="rounded-md border border-blue-200 bg-blue-50 p-3">
-							<p class="text-xs text-gray-600">1. Open <a :href="codex.verification_uri" target="_blank" class="font-medium text-blue-600 underline">{{ codex.verification_uri }}</a></p>
-							<p class="mt-1 text-xs text-gray-600">2. Enter this code:</p>
-							<div class="mt-1 font-mono text-2xl font-bold tracking-widest text-gray-900">{{ codex.user_code }}</div>
-							<p class="mt-2 text-xs" :class="codex.error ? 'text-red-600' : 'text-gray-500'">{{ codex.note }}</p>
-						</div>
-						<details v-if="!codex" class="text-xs text-gray-500">
-							<summary class="cursor-pointer">Device login not available? Paste auth.json</summary>
-							<div class="mt-2 space-y-2">
-								<FormControl type="textarea" v-model="f.codexAuthJson" placeholder="paste ~/.codex/auth.json" />
-								<Button size="sm" variant="subtle" :loading="busy.paste" @click="pasteCodex">Save auth.json</Button>
-							</div>
+				<div class="grid gap-3 md:gap-6" :class="stepsOnly ? 'md:grid-cols-1' : 'md:grid-cols-[5fr_7fr]'">
+					<div class="space-y-3">
+						<FormControl type="select" label="Provider" :modelValue="f.provider" :options="providerOptions" :disabled="!!codex" @update:modelValue="setProvider" />
+						<details v-if="steps.length" :key="f.provider" :open="stepsOpen" class="rounded-lg border border-gray-200 bg-gray-50 p-3" data-testid="guide-steps">
+							<summary class="flex min-h-8 cursor-pointer items-center text-xs font-semibold">How to connect</summary>
+							<ol class="mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
+								<li v-for="(s, i) in steps" :key="i">
+									<template v-for="(p, j) in stepParts(s)" :key="j"><code v-if="p.code" class="rounded border border-gray-200 bg-white px-1 font-mono text-xs break-all">{{ p.text }}</code><template v-else>{{ p.text }}</template></template>
+								</li>
+							</ol>
 						</details>
-						<p v-if="!codex" class="text-xs text-gray-400">Own-use: your ChatGPT subscription. Best-effort device login; paste-auth.json always works.</p>
-					</template>
+					</div>
+
+					<div class="space-y-3">
+						<!-- api_key (gateway pool): the API key flow and the subscription token flow -->
+						<template v-if="authClass === 'api_key'">
+							<FormControl type="password" :label="secretLabel" v-model="f.token" :placeholder="secretPlaceholder" />
+							<p class="-mt-2 text-xs" :class="flowError ? 'text-red-600' : 'text-gray-500'" aria-live="polite" data-testid="secret-hint">{{ flowError || secretHint }}</p>
+							<template v-if="isTokenFlow">
+								<FormControl type="select" label="Only for (person)" v-model="f.only_for_seat" :options="seatOptions" />
+								<p class="-mt-2 text-xs text-gray-500">Only this person’s Claude Code can use it. One person per subscription.</p>
+								<p v-if="seatsError" class="-mt-2 text-xs text-red-600" role="alert">Could not load the seat list. Close and try again.</p>
+							</template>
+							<FormControl label="Account label" v-model="f.label" placeholder="e.g. Z.AI #2" />
+							<p class="-mt-2 text-xs text-gray-500">A name for you. Shown in the Providers list.</p>
+							<FormControl v-if="isTokenFlow" type="select" label="Serve as model" v-model="f.serve_as_model" :options="modelOptions" />
+							<FormControl v-else label="Serve as model" v-model="f.serve_as_model" placeholder="glm-4.5-air" />
+							<p class="-mt-2 text-xs text-gray-500">{{ isTokenFlow ? 'The Claude model this token serves. Policies pick the name.' : 'The model name policies pick. The same name on two accounts shares the load.' }}</p>
+							<div v-if="!isTokenFlow" class="grid grid-cols-2 gap-3">
+								<div class="space-y-1">
+									<FormControl type="number" label="Weight" v-model="f.weight" placeholder="1" />
+									<p class="text-xs text-gray-500">Share of requests when accounts share a model name. 2 gets twice as many as 1.</p>
+								</div>
+								<div class="space-y-1">
+									<FormControl type="number" label="Monthly budget (USD)" v-model="f.monthly_budget" placeholder="optional" />
+									<p class="text-xs text-gray-500">Shown beside the account’s spend. It does not stop requests.</p>
+								</div>
+							</div>
+						</template>
+
+						<!-- Own-use CLI (steps only, nothing to store) -->
+						<template v-else-if="stepsOnly">
+							<p class="text-xs text-gray-500">Google’s own CLI, outside the gateway. No key is stored here.</p>
+						</template>
+
+						<!-- Claude (own-use) -->
+						<template v-else-if="authClass === 'personal_only'">
+							<FormControl label="Label" v-model="f.label" placeholder="e.g. Claude Max #1" />
+							<FormControl label="Assign to team" v-model="f.team" placeholder="team name (optional)" />
+							<FormControl type="password" label="Claude OAuth token" v-model="f.token" placeholder="run `claude setup-token`, paste here" />
+							<p class="text-xs text-gray-400">Own-use: your Claude Max subscription. Stored encrypted; never pooled or billed.</p>
+						</template>
+
+						<!-- ChatGPT (own-use) -->
+						<template v-else-if="authClass === 'chatgpt_oauth'">
+							<FormControl label="Label" v-model="f.label" placeholder="e.g. ChatGPT #1" :disabled="!!codex" />
+							<FormControl label="Assign to team" v-model="f.team" placeholder="team name (optional)" :disabled="!!codex" />
+							<div v-if="codex" class="rounded-md border border-blue-200 bg-blue-50 p-3">
+								<p class="text-xs text-gray-600">1. Open <a :href="codex.verification_uri" target="_blank" class="font-medium text-blue-600 underline">{{ codex.verification_uri }}</a></p>
+								<p class="mt-1 text-xs text-gray-600">2. Enter this code:</p>
+								<div class="mt-1 font-mono text-2xl font-bold tracking-widest text-gray-900">{{ codex.user_code }}</div>
+								<p class="mt-2 text-xs" :class="codex.error ? 'text-red-600' : 'text-gray-500'">{{ codex.note }}</p>
+							</div>
+							<details v-if="!codex" class="text-xs text-gray-500">
+								<summary class="cursor-pointer">Device login not available? Paste auth.json</summary>
+								<div class="mt-2 space-y-2">
+									<FormControl type="textarea" v-model="f.codexAuthJson" placeholder="paste ~/.codex/auth.json" />
+									<Button size="sm" variant="subtle" :loading="busy.paste" @click="pasteCodex">Save auth.json</Button>
+								</div>
+							</details>
+							<p v-if="!codex" class="text-xs text-gray-400">Own-use: your ChatGPT subscription. Best-effort device login; paste-auth.json always works.</p>
+						</template>
+					</div>
 				</div>
 			</template>
 			<template #actions>
-				<Button v-if="authClass === 'api_key'" variant="solid" :loading="busy.connect" @click="submitGateway">Test &amp; connect</Button>
+				<Button v-if="authClass === 'api_key'" @click="show = false">Cancel</Button>
+				<Button v-if="authClass === 'api_key'" variant="solid" :loading="busy.connect" :disabled="!!flowError" :title="flowError || undefined" @click="submitGateway">Test &amp; connect</Button>
 				<Button v-else-if="authClass === 'personal_only'" variant="solid" :loading="busy.claude" @click="submitClaude">Link Claude</Button>
 				<Button v-else-if="authClass === 'chatgpt_oauth' && !codex" variant="solid" :loading="busy.codex" @click="startCodex">Start device login</Button>
 				<Button v-else-if="codex" variant="subtle" @click="cancelCodex">Cancel</Button>
+				<Button v-else-if="stepsOnly" variant="solid" @click="show = false">Close</Button>
 			</template>
 		</Dialog>
 	</div>
@@ -122,7 +151,7 @@
 <script>
 import { Button, Dialog, FormControl, call } from 'frappe-ui';
 import { toast } from 'vue-sonner';
-import { isSubscriptionToken, seatChoices, NONE, fromChoice } from './policies-derive';
+import { isSubscriptionToken, seatChoices, stepParts, NONE, fromChoice } from './policies-derive';
 
 const EMPTY = () => ({ provider: '', label: '', team: '', token: '', only_for_seat: NONE, serve_as_model: '', weight: 1, monthly_budget: null, codexAuthJson: '' });
 
@@ -131,7 +160,7 @@ export default {
 	components: { Button, Dialog, FormControl },
 	data() {
 		return {
-			providers: [], ownUse: [], catalog: [], seats: [], loading: false, show: false,
+			providers: [], ownUse: [], catalog: [], seats: [], loading: false, show: false, stepsOpen: true, seatsError: false,
 			f: EMPTY(), codex: null, _timer: null,
 			busy: { connect: false, claude: false, codex: false, paste: false },
 		};
@@ -141,19 +170,34 @@ export default {
 			// Full catalog — api_key first, then own-use; the form branches by auth_class.
 			return (this.catalog || []).map((r) => ({ label: r.label || r.provider_key, value: r.provider_key }));
 		},
-		authClass() {
-			const row = (this.catalog || []).find((r) => r.provider_key === this.f.provider);
-			return row ? row.auth_class : '';
+		catalogRow() { return (this.catalog || []).find((r) => r.provider_key === this.f.provider) || null; },
+		authClass() { return this.catalogRow ? this.catalogRow.auth_class : ''; },
+		steps() { return (this.catalogRow && this.catalogRow.how_to) || []; },
+		stepsOnly() { return this.authClass === 'own_cli'; },
+		isTokenFlow() { return this.f.provider === 'claude_token'; },
+		modelOptions() { return ((this.catalogRow && this.catalogRow.model_names) || []).map((n) => ({ label: n, value: n })); },
+		secretLabel() { return this.isTokenFlow ? 'Subscription token' : 'API key'; },
+		secretPlaceholder() { return this.isTokenFlow ? 'paste the token from claude setup-token' : 'paste the provider API key'; },
+		secretHint() {
+			if (this.isTokenFlow) return 'From claude setup-token. Starts with sk-ant-oat01-.';
+			return this.f.provider === 'anthropic' ? 'Pay per token. Starts with sk-ant-api03-.' : '';
 		},
-		isToken() { return this.authClass === 'api_key' && isSubscriptionToken(this.f.token); },
+		flowError() {
+			const token = (this.f.token || '').trim();
+			if (!token) return '';
+			if (this.isTokenFlow && !isSubscriptionToken(token)) return 'This is not a subscription token. It starts with sk-ant-oat01-.';
+			if (!this.isTokenFlow && this.f.provider === 'anthropic' && isSubscriptionToken(token)) return 'This is a subscription token. Choose “Claude subscription token” in Provider.';
+			return '';
+		},
 		seatOptions() { return [{ label: 'Choose a person', value: NONE }, ...seatChoices(this.seats)]; },
 	},
 	watch: {
-		isToken(on) { if (on && !this.seats.length) this.loadSeats(); },
+		show(on) { if (!on) { this.f.token = ''; this.f.codexAuthJson = ''; } },
 	},
 	mounted() { this.load(); },
 	beforeUnmount() { this.stopPoll(); },
 	methods: {
+		stepParts,
 		async load() {
 			this.loading = true;
 			try { this.providers = this.mapProviders(await call('sanad_ai_control_center.api.get_accounts_overview')); } catch (e) {}
@@ -161,7 +205,8 @@ export default {
 			this.loading = false;
 		},
 		async loadSeats() {
-			try { this.seats = (await call('sanad_ai_control_center.api.get_governance_overview')).seats || []; } catch (e) { /* control center unreachable */ }
+			this.seatsError = false;
+			try { this.seats = (await call('sanad_ai_control_center.api.get_governance_overview')).seats || []; } catch (e) { this.seatsError = true; }
 		},
 		async openAdd(prefillModel) {
 			this.f = EMPTY();
@@ -172,19 +217,30 @@ export default {
 				catch (e) { toast.error('Could not load the provider catalog'); return; }
 			}
 			if (!this.f.provider && this.providerOptions.length) this.f.provider = this.providerOptions[0].value;
+			this.stepsOpen = typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 900px)').matches;
 			this.show = true;
 		},
-		onProvider() { this.cancelCodex(); },
+		setProvider(value) { this.f.provider = value; this.onProvider(); },
+		onProvider() {
+			this.cancelCodex();
+			this.f.token = '';
+			this.f.codexAuthJson = '';
+			this.f.only_for_seat = NONE;
+			// a name typed or mapped for the previous provider never carries over
+			this.f.serve_as_model = this.isTokenFlow && this.modelOptions.length ? this.modelOptions[0].value : '';
+			if (this.isTokenFlow) this.loadSeats();
+		},
 		async submitGateway() {
 			const f = this.f;
-			if (!f.provider || !f.token || !f.serve_as_model) { toast.error('Provider, API key, and Serve-as-model are required'); return; }
-			if (this.isToken && !fromChoice(f.only_for_seat)) { toast.error('Choose who the subscription token is for (Only for (person))'); return; }
+			f.token = (f.token || '').trim();
+			if (!f.provider || !f.token || !f.serve_as_model) { toast.error('Provider, ' + this.secretLabel + ', and Serve as model are required'); return; }
+			if (this.isTokenFlow && !fromChoice(f.only_for_seat)) { toast.error('Choose who the subscription token is for (Only for (person))'); return; }
 			this.busy.connect = true;
 			try {
 				await call('sanad_ai_control_center.api.connect_account', {
 					provider: f.provider, token: f.token, account_label: f.label || f.provider,
 					serve_as_model: f.serve_as_model, weight: f.weight || 1, monthly_budget: f.monthly_budget || null,
-					...(this.isToken ? { only_for_seat: f.only_for_seat } : {}),
+					...(this.isTokenFlow ? { only_for_seat: f.only_for_seat } : {}),
 				});
 				toast.success('Provider connected to the gateway pool');
 				this.show = false; this.load();
