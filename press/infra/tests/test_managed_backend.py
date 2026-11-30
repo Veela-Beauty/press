@@ -216,6 +216,22 @@ class TestSshDocker(FrappeTestCase):
 		self.assertEqual(out["web"], ["nb.example.com", "netbox.example.com"])
 		self.assertNotIn("secret-hash", repr(out))
 
+	def test_map_fields_joins_port_runs_and_keeps_only_plain_hosts(self):
+		from press.infra.adapters.ssh_docker import map_fields
+
+		rtp = [{"IP": "0.0.0.0", "PrivatePort": n, "PublicPort": n, "Type": "udp"} for n in range(10000, 20001)]
+		c = {
+			"Labels": {
+				"traefik.http.routers.a.rule": "Host(`a.example.com`, `b.example.com`) && !Host(`skip.example.com`)",
+				"traefik.http.routers.b.rule": "Host(`/evil.com`) || Host(`x.com@evil.com`) || HostRegexp(`{s:[a-z]+}.c.com`)",
+			},
+			"Ports": [*rtp, {"PrivatePort": 5060, "Type": "udp"}, {"PrivatePort": 5061, "Type": "udp"}],
+		}
+		out = map_fields(c)
+		self.assertEqual(out["published"], ["0.0.0.0:10000-20000->10000-20000/udp"])
+		self.assertEqual(out["inside"], ["5060-5061/udp"])
+		self.assertEqual(out["web"], ["a.example.com", "b.example.com"])
+
 	def test_map_fields_on_a_container_started_by_hand(self):
 		from press.infra.adapters.ssh_docker import map_fields
 

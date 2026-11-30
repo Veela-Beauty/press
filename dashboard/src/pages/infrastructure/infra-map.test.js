@@ -59,6 +59,30 @@ describe('infrastructure map', () => {
     expect(lines[0].d).toMatch(/^M\d+(\.\d+)?,\d+ V\d+ H-?\d+ V\d+ H\d+$/);
   });
 
+  it('never lays one box over another, even with every box open', () => {
+    // a tall stack pushes its short neighbour into a second column; the next small group must not go under the short one
+    const units = [
+      ...Array.from({ length: 30 }, (_, i) => unit(`big${i}`, 'a-big', { networks: ['a_net'] })),
+      unit('small0', 'a-small', { networks: ['a_net'] }),
+      unit('one0', 'b-one', { networks: ['b_net'] }),
+      unit('two0', 'b-two', { networks: ['b_net'] }),
+    ];
+    const stacks = stacksOf({ units });
+    const { auto } = layout(stacks, sharedNetworks(stacks), () => true);
+    const rects = stacks.map((s) => { const [x, y] = auto[s.name]; return [x, y, x + 280, y + boxHeight(s, true)]; });
+    const overlaps = [];
+    rects.forEach((a, i) => rects.slice(i + 1).forEach((b, j) => {
+      if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) overlaps.push([stacks[i].name, stacks[i + 1 + j].name]);
+    }));
+    expect(overlaps).toEqual([]);
+  });
+
+  it('keeps a stack named like an object property as a plain name', () => {
+    const stacks = stacksOf({ units: [unit('a', 'constructor', { networks: ['shared'] }), unit('b', 'other', { networks: ['shared'] })] });
+    expect(sharedNetworks(stacks).shared).toEqual(['constructor', 'other']);
+    expect(Object.keys(layout(stacks, sharedNetworks(stacks), () => false).auto).sort()).toEqual(['constructor', 'other']);
+  });
+
   it('finds a stack by a container, an image, a web address or a port', () => {
     const [netbox, , traefik] = stacksOf(node);
     expect(matches(netbox, 'example.com')).toBe(true);
@@ -69,6 +93,7 @@ describe('infrastructure map', () => {
 
   it('names Traefik as the web entry, other networks by their project', () => {
     expect(netLabel('traefik_default')).toBe('Traefik (web entry)');
-    expect(netLabel('paperclip_internal')).toBe('paperclip network');
+    expect(netLabel('sanad_litellm_default')).toBe('sanad_litellm network');
+    expect(netLabel('paperclip_internal')).toBe('paperclip_internal network');
   });
 });

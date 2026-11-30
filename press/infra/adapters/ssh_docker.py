@@ -27,36 +27,64 @@ _HOST_STATS_CMD = (
 # Labels the infrastructure map keeps (the same four kinds as sanadeoi-infra's collect.py); every other label is
 # dropped, because a Traefik basic-auth label holds a password hash.
 _MAP_LABEL = re.compile(
-	r"\A(com\.docker\.compose\.(project|service|depends_on|project\.working_dir)|traefik\.http\.routers\.[^.]+\.rule)\Z"
+	r"\A(com\.docker\.compose\.(project|depends_on|project\.working_dir)|traefik\.http\.routers\.[^.]+\.rule)\Z"
 )
-_HOST_RULE = re.compile(r"Host\(`([^`]+)`\)")
+# Host(`a`) and Traefik v2's Host(`a`, `b`), never a negated !Host(...); only plain host names become links
+_HOST_RULE = re.compile(r"(?<!!)Host\(([^)]*)\)")
+_HOST_NAME = re.compile(r"\A[A-Za-z0-9*][A-Za-z0-9*.-]*\Z")
+
+
+def _runs(nums) -> list:
+	"""Consecutive numbers as (first, last) pairs: Docker lists each port of a published range on its own, so a
+	10000-20000/udp range would otherwise be 10,001 entries in every poll."""
+	out = []
+	for n in sorted(nums):
+		if out and n == out[-1][1] + 1:
+			out[-1][1] = n
+		else:
+			out.append([n, n])
+	return out
+
+
+def _span(a: int, b: int) -> str:
+	return str(a) if a == b else f"{a}-{b}"
 
 
 def map_fields(c: dict) -> dict:
-	"""What the Infrastructure map shows for one entry of GET /containers/json: its stack, service, the services it
-	depends on, its networks, its published and inside-only ports and its web addresses. Pure + unit-tested."""
+	"""What the Infrastructure map shows for one entry of GET /containers/json: its stack, the services it depends on,
+	its folder, networks, published and inside-only ports (runs joined) and web addresses. Pure + unit-tested."""
 	labels = {k: v for k, v in (c.get("Labels") or {}).items() if _MAP_LABEL.match(k)}
-	published, inside = set(), set()
+	published, inside = {}, {}
 	for p in c.get("Ports") or []:
-		if not p.get("PrivatePort"):
+		private = p.get("PrivatePort")
+		if not private:
 			continue
-		port = f"{p['PrivatePort']}/{p.get('Type') or 'tcp'}"
+		proto = p.get("Type") or "tcp"
 		if p.get("PublicPort"):
 			ip = p.get("IP") or "0.0.0.0"
-			published.add(f"{'0.0.0.0' if ip == '::' else ip}:{p['PublicPort']}->{port}")
+			key = ("0.0.0.0" if ip == "::" else ip, proto, p["PublicPort"] - private)
+			published.setdefault(key, set()).add(private)
 		else:
-			inside.add(port)
+			inside.setdefault(proto, set()).add(private)
+	hosts = {
+		h.strip().strip("`")
+		for k, v in labels.items()
+		if k.startswith("traefik.")
+		for args in _HOST_RULE.findall(v)
+		for h in args.split(",")
+	}
 	return {
 		"stack": labels.get("com.docker.compose.project", ""),
-		"service": labels.get("com.docker.compose.service", ""),
 		"folder": labels.get("com.docker.compose.project.working_dir", ""),
 		"needs": [d.split(":")[0] for d in labels.get("com.docker.compose.depends_on", "").split(",") if d],
 		"networks": sorted(((c.get("NetworkSettings") or {}).get("Networks") or {}).keys()),
-		"published": sorted(published),
-		"inside": sorted(inside),
-		"web": sorted(
-			{h for k, v in labels.items() if k.startswith("traefik.") for h in _HOST_RULE.findall(v)}
+		"published": sorted(
+			f"{ip}:{_span(a + off, b + off)}->{_span(a, b)}/{proto}"
+			for (ip, proto, off), ports in published.items()
+			for a, b in _runs(ports)
 		),
+		"inside": sorted(f"{_span(a, b)}/{proto}" for proto, ports in inside.items() for a, b in _runs(ports)),
+		"web": sorted(h for h in hosts if _HOST_NAME.match(h)),
 	}
 
 

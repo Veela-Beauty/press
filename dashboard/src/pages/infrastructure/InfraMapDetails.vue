@@ -31,7 +31,7 @@
       <section v-if="webList.length">
         <h3 :class="H3">{{ __('Web addresses') }}</h3>
         <div class="flex flex-wrap gap-1.5">
-          <a v-for="w in webList" :key="w" :href="`https://${w}`" target="_blank" rel="noopener" :class="TAG + ' text-blue-700 hover:underline'">{{ w }}</a>
+          <a v-for="w in webList" :key="w" :href="`https://${w}`" target="_blank" rel="noopener noreferrer" :class="TAG + ' text-blue-700 hover:underline'">{{ w }}</a>
         </div>
       </section>
 
@@ -42,7 +42,7 @@
             v-for="n in netList"
             :key="n"
             :class="[TAG, nets[n] ? 'bg-blue-50 text-blue-800' : 'text-gray-700']"
-            :title="nets[n] ? __('shared with {0} other stacks', [nets[n].length - 1]) : __('this stack only')"
+            :title="shareTitle(n)"
           >{{ n }}</span>
         </div>
       </section>
@@ -91,6 +91,12 @@ const netList = computed(() => [...new Set(props.stack.containers.flatMap((c) =>
 function ports(c) {
   if (c.published.length) return c.published.map((p) => p.replace(/^0\.0\.0\.0:/, '')).join('  ');
   return c.inside.length ? __('inside only: {0}', [c.inside.join(' ')]) : '';
+}
+
+function shareTitle(n) {
+  const others = (props.nets[n]?.length || 1) - 1;
+  if (!others) return __('this stack only');
+  return others === 1 ? __('shared with 1 other stack') : __('shared with {0} other stacks', [others]);
 }
 
 const title = ref(null);

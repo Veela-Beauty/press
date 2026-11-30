@@ -24,9 +24,9 @@
       <button type="button" :class="TOOL" @click="setAll(true)">{{ __('Expand all') }}</button>
       <button type="button" :class="TOOL" @click="setAll(false)">{{ __('Collapse all') }}</button>
       <button type="button" :class="TOOL" @click="resetLayout">{{ __('Reset layout') }}</button>
-      <label class="ml-1 flex h-7 w-64 items-center gap-2 rounded-md bg-gray-100 px-2 text-sm">
+      <label class="ml-1 flex h-7 w-72 items-center gap-2 rounded-md bg-gray-100 px-2 text-sm">
         <lucide-search class="h-3.5 w-3.5 shrink-0 text-gray-500" />
-        <input v-model="query" type="search" class="w-full border-0 bg-transparent p-0 text-sm focus:ring-0" :placeholder="__('Find a container, image or address')" />
+        <input v-model="query" type="search" class="w-full border-0 bg-transparent p-0 text-sm focus:ring-0" :aria-label="__('Find a container, image or address')" :placeholder="__('Find a container, image or address')" />
       </label>
       <span v-if="q" class="text-xs text-gray-500">{{ found }}</span>
       <div class="ml-auto flex items-center gap-3 text-xs text-gray-500">
@@ -34,6 +34,7 @@
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-600" />{{ __('some stopped') }}</span>
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-gray-400" />{{ __('stopped') }}</span>
         <span class="flex items-center gap-1"><span class="w-4 border-t border-dashed border-gray-400" />{{ __('shared network') }}</span>
+        <span>{{ __('Drag a box to move it, Ctrl + scroll to zoom') }}</span>
       </div>
     </div>
 
@@ -41,7 +42,7 @@
       ref="wrap"
       class="relative flex-1 touch-none overflow-hidden bg-gray-50"
       :class="drag?.pan ? 'cursor-grabbing' : 'cursor-grab'"
-      @wheel.prevent="onWheel"
+      @wheel="onWheel"
       @pointerdown="onDown"
       @pointermove="onMove"
       @pointerup="onUp"
@@ -93,7 +94,7 @@
             @pointerdown.stop="startDrag($event, b)"
           >
             <span class="h-2 w-2 shrink-0 rounded-full" :class="DOT[b.state]" :title="__('{0} of {1} running', [b.running, b.s.containers.length])" />
-            <button type="button" class="truncate text-sm font-semibold text-gray-900 hover:underline" @click="sel = b.s.name">{{ b.s.name }}</button>
+            <button type="button" :data-name="b.s.name" class="truncate text-sm font-semibold text-gray-900 hover:underline" @click="sel = b.s.name">{{ b.s.name }}</button>
             <span class="flex-1" />
             <span class="rounded border border-gray-300 px-1.5 text-xs text-gray-600" :title="__('containers')">{{ b.s.containers.length }}</span>
             <button
@@ -111,7 +112,7 @@
             {{ __('{0} of {1} running', [b.running, b.s.containers.length]) }}<template v-if="b.webs">{{ ` · ${b.webs === 1 ? __('1 web address') : __('{0} web addresses', [b.webs])}` }}</template>
           </div>
           <div v-if="b.place" class="flex items-center gap-2 px-3 text-xs text-gray-600" :style="{ height: `${BOX.place}px` }">
-            <lucide-folder class="h-3 w-3 shrink-0" /><span class="truncate font-mono" :title="b.place">{{ b.place }}</span>
+            <lucide-folder class="h-3 w-3 shrink-0" /><span class="truncate" :class="b.s.loose ? '' : 'font-mono'" :title="b.place">{{ b.place }}</span>
           </div>
           <div :style="{ height: `${BOX.pad}px` }" />
           <ul v-if="b.open" class="border-t border-gray-100" :style="{ paddingTop: `${BOX.pad}px` }">
@@ -159,11 +160,24 @@ const nets = computed(() => sharedNetworks(stacks.value));
 const opened = reactive({});
 const moved = reactive({});
 const NONE = new Set();
+// Positions saved earlier in this browser; anything that is not [x, y] numbers is ignored
 function savedPositions(name) {
+  const out = Object.create(null);
   try {
-    return JSON.parse(localStorage.getItem(STORE + name) || '{}');
+    for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(STORE + name) || '{}') || {})) {
+      if (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite)) out[k] = v;
+    }
   } catch {
-    return {};
+    // unreadable storage: start from the automatic layout
+  }
+  return out;
+}
+function store(name, value) {
+  try {
+    if (value) localStorage.setItem(STORE + name, JSON.stringify(value));
+    else localStorage.removeItem(STORE + name);
+  } catch {
+    // storage full or blocked: positions stay for this visit only
   }
 }
 watch(() => host.value?.name, (name) => {
@@ -210,7 +224,10 @@ function zoomAt(f, cx, cy) {
   zoom.value = z;
 }
 const zoomBy = (f) => zoomAt(f, (wrap.value?.clientWidth || 0) / 2, (wrap.value?.clientHeight || 0) / 2);
+// Ctrl (or Cmd) + scroll zooms, and so does a trackpad pinch; a plain scroll keeps scrolling the page
 function onWheel(e) {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
   const r = wrap.value.getBoundingClientRect();
   zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top);
 }
@@ -219,7 +236,7 @@ function fit() {
     ...boxes.value.map((b) => [b.x, b.y, b.x + BOX_W, b.y + boxHeight(b.s, b.open)]),
     ...Object.values(lay.value.nodes).map(([x, y]) => [x, y, x + NODE_W, y + NODE_H]),
   ];
-  if (!rects.length || !wrap.value) return;
+  if (!rects.length || !wrap.value?.clientWidth || !wrap.value.clientHeight) return;
   const x0 = Math.min(...rects.map((r) => r[0]));
   const y0 = Math.min(...rects.map((r) => r[1]));
   const x1 = Math.max(...rects.map((r) => r[2]));
@@ -234,7 +251,7 @@ function fit() {
 // --- Drag a box by its head; drag the background to pan ---
 const drag = ref(null);
 function startDrag(e, b) {
-  if (e.target.closest('button')) return;
+  if (e.target.closest('button') || e.button !== 0) return;
   drag.value = { name: b.s.name, x: e.clientX, y: e.clientY, l: b.x, t: b.y };
   wrap.value.setPointerCapture(e.pointerId);
 }
@@ -255,8 +272,9 @@ function onMove(e) {
   d.moved = true;
 }
 function onUp() {
-  if (drag.value?.moved) localStorage.setItem(STORE + host.value.name, JSON.stringify(positions()));
+  const d = drag.value;
   drag.value = null;
+  if (d?.moved) store(host.value.name, positions());
 }
 
 // --- Tools ---
@@ -273,13 +291,18 @@ async function setAll(open) {
   fit();
 }
 async function resetLayout() {
-  moved[host.value.name] = {};
-  localStorage.removeItem(STORE + host.value.name);
+  if (!host.value) return;
+  moved[host.value.name] = Object.create(null);
+  store(host.value.name, null);
   await nextTick();
   fit();
 }
-function closeDetails() {
+// Closing the details puts the focus back on the stack's name in the map
+async function closeDetails() {
+  const name = sel.value;
   sel.value = null;
+  await nextTick();
+  wrap.value?.querySelector(`[data-name="${CSS.escape(name || '')}"]`)?.focus();
 }
 const onKey = (e) => { if (e.key === 'Escape' && sel.value) closeDetails(); };
 

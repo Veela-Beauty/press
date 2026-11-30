@@ -34,14 +34,19 @@ export function stacksOf(node) {
 }
 
 // Networks joined by more than one stack, the most shared first: { network: [stack names] }
+// Objects keyed by a stack or network name have no prototype, so a project called "constructor" is just a name
+const table = () => Object.create(null);
+
 export function sharedNetworks(stacks) {
-  const nets = {};
+  const nets = table();
   for (const s of stacks) {
     for (const n of new Set(s.containers.flatMap((c) => c.networks))) {
       if (!NOT_SHARED.has(n)) (nets[n] ||= []).push(s.name);
     }
   }
-  return Object.fromEntries(Object.entries(nets).filter(([, m]) => m.length > 1).sort((a, b) => b[1].length - a[1].length));
+  const out = table();
+  for (const [n, m] of Object.entries(nets).filter(([, x]) => x.length > 1).sort((a, b) => b[1].length - a[1].length)) out[n] = m;
+  return out;
 }
 
 export const runningCount = (s) => s.containers.filter((c) => c.running).length;
@@ -51,7 +56,7 @@ export function stackState(s) {
 }
 export const webs = (s) => [...new Set(s.containers.flatMap((c) => c.web))];
 export const shortImage = (img) => (img || '').split('/').pop();
-export const netLabel = (n) => (/^traefik/i.test(n) ? __('Traefik (web entry)') : __('{0} network', [n.split('_')[0]]));
+export const netLabel = (n) => (/^traefik/i.test(n) ? __('Traefik (web entry)') : __('{0} network', [n.replace(/_default$/, '')]));
 export const placeLine = (s) => (s.loose ? __('Started without a stack file') : s.folder);
 
 const words = (c) => [c.name, c.image, ...c.web, ...c.published];
@@ -68,15 +73,15 @@ export function boxHeight(s, open) {
 // entry, not a group); the rest come last. A group of 1-3 stacks goes under the previous small group, in its column.
 export function layout(stacks, nets, isOpen) {
   const names = Object.keys(nets).sort((a, b) => isEntry(a) - isEntry(b) || nets[b].length - nets[a].length);
-  const home = {};
+  const home = table();
   for (const s of stacks) home[s.name] = s.loose ? '' : names.find((n) => !isEntry(n) && nets[n].includes(s.name)) || '';
   const groups = names.filter((n) => !isEntry(n))
     .map((n) => ({ net: n, stacks: stacks.filter((s) => home[s.name] === n) }))
     .filter((g) => g.stacks.length);
   const rest = stacks.filter((s) => !home[s.name]);
   if (rest.length) groups.push({ net: names.find(isEntry) || '', stacks: rest });
-  const auto = {};
-  const nodes = {};
+  const auto = table();
+  const nodes = table();
   const startY = TOP + NODE_H + 56;
   let x = 40;
   let small = null;
@@ -99,7 +104,8 @@ export function layout(stacks, nets, isOpen) {
       auto[s.name] = [colX, y];
       y += h + GAPY;
     }
-    small = isSmall ? { x, y: y + 24 } : null;
+    // only a group that stayed in one column can take the next small group under it
+    small = isSmall && colX === x ? { x, y: y + 24 } : null;
     x = Math.max(colX + BOX_W, x + NODE_W) + GAPX + 24;
   }
   names.filter((n) => !nodes[n]).forEach((n, i) => {
