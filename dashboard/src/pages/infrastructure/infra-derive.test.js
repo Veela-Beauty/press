@@ -137,10 +137,10 @@ describe('securityCells', () => {
 describe('securityLine and formatCount', () => {
   it('writes the cards line', () => {
     const idx = d.securityIndex(hub());
-    expect(d.securityLine(d.securityCells(idx['press-ctrl']))).toBe('Update now 32 · Reboot 1,014 · Wazuh Connected');
+    expect(d.securityLine(d.securityCells(idx['press-ctrl']))).toBe('Update now 32 · Reboot 1,014 · Security Connected');
   });
   it('writes only the Wazuh state when the numbers are not known', () => {
-    expect(d.securityLine(d.securityCells(undefined))).toBe('Wazuh No agent');
+    expect(d.securityLine(d.securityCells(undefined))).toBe('Security No agent');
   });
   it('groups thousands', () => expect(d.formatCount(1975)).toBe('1,975'));
 });
@@ -148,7 +148,7 @@ describe('serverAttention', () => {
   it('lists Silent first, then Update, then Reboot (biggest first, Production before the rest)', () => {
     const rows = d.serverAttention(hub());
     expect(rows.map((r) => r.key)).toEqual(['Silent|press-f1', 'Update|press-ctrl', 'Reboot|sandbox-1', 'Reboot|press-ctrl']);
-    expect(rows[0]).toMatchObject({ severity: 'Silent', label: 'Silent', where: 'press-f1', node: 'f1.example.test', what: 'Wazuh has not heard from this server for 30 minutes' });
+    expect(rows[0]).toMatchObject({ severity: 'Silent', label: 'Silent', where: 'press-f1', node: 'f1.example.test', what: 'The security monitoring has not heard from this server for 30 minutes' });
     expect(rows[1].what).toBe('32 critical or high flaws a plain update fixes');
     expect(rows[3].what).toBe('A reboot clears 1,014 flaws (running kernel 5.15.0-173)');
   });
@@ -168,7 +168,7 @@ describe('findingRows', () => {
   });
   it('falls back to the finding type when the subject is empty, and to nothing when the hub is not read', () => {
     const p = hub({ findings: [{ ...hub().findings[0], subject: '' }] });
-    expect(d.findingRows(p)[0].what).toBe('Wazuh alert');
+    expect(d.findingRows(p)[0].what).toBe('Security alert');
     expect(d.findingRows(null)).toEqual([]);
   });
 });
@@ -198,12 +198,12 @@ describe('securityNote', () => {
     expect(d.securityNote(hub({ available: false }))).toBe(text);
   });
   it('says when no server is read', () => {
-    expect(d.securityNote(hub({ servers: [] }))).toBe('No server is read by Wazuh yet, so server security is not known.');
+    expect(d.securityNote(hub({ servers: [] }))).toBe('No server is read by the security monitoring yet, so server security is not known.');
   });
   it('says when the reader stopped, with the last read time', () => {
-    expect(d.securityNote(hub({ reader_stale: true }))).toBe('Wazuh was last read 2026-11-27 17:40, so server findings may be missing.');
+    expect(d.securityNote(hub({ reader_stale: true }))).toBe('The security monitoring was last read 2026-11-27 17:40, so server findings may be missing.');
     const none = hub({ reader_stale: true, servers: [{ ...hub().servers[3] }] });
-    expect(d.securityNote(none)).toBe('Wazuh has not been read yet, so server findings may be missing.');
+    expect(d.securityNote(none)).toBe('The security monitoring has not been read yet, so server findings may be missing.');
   });
 });
 describe('headingState', () => {
@@ -227,7 +227,7 @@ describe('stale servers', () => {
     expect(d.securityCells({ ...hub().servers[2], stale: true })).toEqual({ update: null, reboot: null, wazuh: { text: 'Silent', dot: 'down' } });
   });
   it('writes only the Wazuh state on a card for a stale server', () => {
-    expect(d.securityLine(d.securityCells(stale))).toBe('Wazuh Not read lately');
+    expect(d.securityLine(d.securityCells(stale))).toBe('Security Not read lately');
   });
   it('gives no Update or Reboot row for a stale server, but keeps its Silent row', () => {
     const p = hub({ servers: [stale, { ...hub().servers[2], stale: true }] });

@@ -74,9 +74,9 @@
     <!-- Wazuh: loaded on first open, then kept; 117's brand front lets only AutoDeploy frame it -->
     <iframe
       v-if="wazuhOpened"
-      v-show="tab === 'wazuh'"
+      v-show="tab === 'security'"
       :src="WAZUH_URL"
-      title="Wazuh"
+      title="Security"
       class="w-full flex-1 border-0"
     />
 
@@ -165,19 +165,19 @@ const WAZUH_URL = 'https://kestrel-41.mvpstorm.com/';
 const TABS = [
   { id: 'servers', label: 'Servers' },
   { id: 'inventory', label: 'Inventory' },
-  { id: 'wazuh', label: 'Wazuh' },
+  { id: 'security', label: 'Security' },
 ];
-const FRAME_URL = { inventory: INVENTORY_URL, wazuh: WAZUH_URL };
+const FRAME_URL = { inventory: INVENTORY_URL, security: WAZUH_URL };
 
 // --- Tab, kept in the address (?tab=inventory) so a link or a reload opens the same tab ---
 const route = useRoute();
 const router = useRouter();
 const tab = computed(() => (FRAME_URL[route.query.tab] ? route.query.tab : 'servers'));
 const inventoryOpened = ref(tab.value === 'inventory');
-const wazuhOpened = ref(tab.value === 'wazuh');
+const wazuhOpened = ref(tab.value === 'security');
 watch(tab, (t) => {
   if (t === 'inventory') inventoryOpened.value = true;
-  if (t === 'wazuh') wazuhOpened.value = true;
+  if (t === 'security') wazuhOpened.value = true;
 });
 function setTab(id) {
   router.replace({ query: { ...route.query, tab: id === 'servers' ? undefined : id } });

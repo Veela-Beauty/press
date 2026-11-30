@@ -118,9 +118,9 @@ export function securityCells(row, ready = true) {
 
 // One text line for the Cards view
 export function securityLine(c) {
-  if (c.update == null) return `${__('Wazuh')} ${c.wazuh.text}`;
+  if (c.update == null) return `${__('Security')} ${c.wazuh.text}`;
   return [
-    `${__('Update now')} ${formatCount(c.update)}`, `${__('Reboot')} ${formatCount(c.reboot)}`, `${__('Wazuh')} ${c.wazuh.text}`,
+    `${__('Update now')} ${formatCount(c.update)}`, `${__('Reboot')} ${formatCount(c.reboot)}`, `${__('Security')} ${c.wazuh.text}`,
   ].join(' · ');
 }
 
@@ -133,7 +133,7 @@ export function serverAttention(p) {
     const update = count(s.update_now);
     const reboot = count(s.reboot_clears);
     if (s.status === 'Silent') {
-      rows.push({ ...base, severity: 'Silent', label: __('Silent'), rank: 0, size: 0, what: __('Wazuh has not heard from this server for 30 minutes') });
+      rows.push({ ...base, severity: 'Silent', label: __('Silent'), rank: 0, size: 0, what: __('The security monitoring has not heard from this server for 30 minutes') });
     }
     const known = s.status !== 'New' && !s.stale;
     if (known && update > 0) {
@@ -152,11 +152,15 @@ export function serverAttention(p) {
 }
 
 // The hub's open Critical and High findings, already ranked by the hub
+// The hub's own type names say which tool found it; people read the plain name (owner 30 Nov: no product names).
+const SHOWN_TYPE = { 'Wazuh alert': 'Security alert' };
+const shownType = (t) => __(SHOWN_TYPE[t] || t);
+
 export function findingRows(p) {
   if (!securityReady(p)) return [];
   return (p.findings || []).map((f) => ({
     key: f.name, severity: f.severity, label: __(f.severity), where: f.where, node: f.node || null, site: f.site || null,
-    source: f.source, type: f.finding_type, what: f.subject || f.finding_type,
+    source: f.source, type: f.finding_type, what: f.subject || shownType(f.finding_type),
   }));
 }
 
@@ -178,12 +182,12 @@ export function upstreamRow(p) {
 export function securityNote(p, failed = false, loading = false) {
   if (failed || (p && p.available === false)) return __('Server security is not shown: the Watch Tower Hub could not be read.');
   if (!p) return loading ? __('Checking server security') : '';
-  if (!(p.servers || []).length) return __('No server is read by Wazuh yet, so server security is not known.');
+  if (!(p.servers || []).length) return __('No server is read by the security monitoring yet, so server security is not known.');
   if (p.reader_stale) {
     const last = (p.servers || []).map((s) => s.last_read_at).filter(Boolean).sort().pop();
     return last
-      ? __('Wazuh was last read {0}, so server findings may be missing.', [last.slice(0, 16)])
-      : __('Wazuh has not been read yet, so server findings may be missing.');
+      ? __('The security monitoring was last read {0}, so server findings may be missing.', [last.slice(0, 16)])
+      : __('The security monitoring has not been read yet, so server findings may be missing.');
   }
   if ((p.servers || []).some((s) => s.stale)) return __('Server security is not fully known');
   return '';

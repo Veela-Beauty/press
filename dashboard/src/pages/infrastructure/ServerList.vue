@@ -67,7 +67,7 @@
               <th class="cursor-pointer select-none px-3 py-2 text-left font-medium text-gray-600 hover:text-gray-900" @click="toggleSort('disk')">Disk {{ sortCaret('disk') }}</th>
               <th class="px-3 py-2 text-left font-medium text-gray-600">Status</th>
               <th v-for="c in SEC_COLS" :key="c.id" class="whitespace-nowrap px-3 py-2 text-right font-medium text-gray-600" :title="c.hint">{{ c.label }}</th>
-              <th class="whitespace-nowrap px-3 py-2 text-left font-medium text-gray-600" :title="__('Whether Wazuh hears this server')">{{ __('Wazuh') }}</th>
+              <th class="whitespace-nowrap px-3 py-2 text-left font-medium text-gray-600" :title="__('Whether the security monitoring hears this server')">{{ __('Security') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
@@ -146,7 +146,7 @@
           <div v-else class="mt-2 text-xs text-gray-500">
             <span :class="cellsOf(node).update > 0 ? 'font-semibold text-amber-700' : ''">{{ __('Update now') }} {{ formatCount(cellsOf(node).update) }}</span>
             &middot; <span :class="cellsOf(node).reboot > 0 ? 'font-semibold text-amber-700' : ''">{{ __('Reboot') }} {{ formatCount(cellsOf(node).reboot) }}</span>
-            &middot; {{ __('Wazuh') }} {{ cellsOf(node).wazuh.text }}
+            &middot; {{ __('Security') }} {{ cellsOf(node).wazuh.text }}
           </div>
           <div class="mt-3 border-t border-gray-100 pt-2">
             <span class="flex items-center gap-1.5">
