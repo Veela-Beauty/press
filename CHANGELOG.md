@@ -13,8 +13,9 @@ This file documents changes (current commit level since, no tagged releases yet)
   "All servers, A to Z"; arrows and Enter pick, Esc closes and gives focus back; a footer counts the servers the map
   cannot draw yet and opens Add host. The map opens on the server needing attention most (fixed once the security
   answer is in, so a poll never moves it). The view and the server are kept in the address (`?view=map&server=`), and
-  each managed Docker host in List and Cards has a Map button. vitest `src/pages/infrastructure`: 5 files, 112 tests
-  pass (3 new for the order, 3 for the wiring); the harness checks the picker with 25 hosts (`picker_check.py`).
+  each managed Docker host in List and Cards has a Map button. vitest `src/pages/infrastructure`: 6 files, 118 tests
+  pass (`picker.test.js` mounts the picker: keys, focus, add link; the order, the address and the wiring); the harness
+  checks the picker with 25 hosts (`picker_check.py`).
 
 ## 30-11-2026: Needs attention beside the map, portal-size map buttons (0.7.105)
 
