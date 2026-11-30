@@ -24,6 +24,42 @@ _HOST_STATS_CMD = (
 )
 
 
+# Labels the infrastructure map keeps (the same four kinds as sanadeoi-infra's collect.py); every other label is
+# dropped, because a Traefik basic-auth label holds a password hash.
+_MAP_LABEL = re.compile(
+	r"\A(com\.docker\.compose\.(project|service|depends_on|project\.working_dir)|traefik\.http\.routers\.[^.]+\.rule)\Z"
+)
+_HOST_RULE = re.compile(r"Host\(`([^`]+)`\)")
+
+
+def map_fields(c: dict) -> dict:
+	"""What the Infrastructure map shows for one entry of GET /containers/json: its stack, service, the services it
+	depends on, its networks, its published and inside-only ports and its web addresses. Pure + unit-tested."""
+	labels = {k: v for k, v in (c.get("Labels") or {}).items() if _MAP_LABEL.match(k)}
+	published, inside = set(), set()
+	for p in c.get("Ports") or []:
+		if not p.get("PrivatePort"):
+			continue
+		port = f"{p['PrivatePort']}/{p.get('Type') or 'tcp'}"
+		if p.get("PublicPort"):
+			ip = p.get("IP") or "0.0.0.0"
+			published.add(f"{'0.0.0.0' if ip == '::' else ip}:{p['PublicPort']}->{port}")
+		else:
+			inside.add(port)
+	return {
+		"stack": labels.get("com.docker.compose.project", ""),
+		"service": labels.get("com.docker.compose.service", ""),
+		"folder": labels.get("com.docker.compose.project.working_dir", ""),
+		"needs": [d.split(":")[0] for d in labels.get("com.docker.compose.depends_on", "").split(",") if d],
+		"networks": sorted(((c.get("NetworkSettings") or {}).get("Networks") or {}).keys()),
+		"published": sorted(published),
+		"inside": sorted(inside),
+		"web": sorted(
+			{h for k, v in labels.items() if k.startswith("traefik.") for h in _HOST_RULE.findall(v)}
+		),
+	}
+
+
 def _int_after(out: str, key: str):
 	try:
 		return int(out.split(key, 1)[1].split()[0])
@@ -80,10 +116,12 @@ class SshDockerAdapter(Adapter):
 		units = []
 		for c in containers:
 			name = (c.get("Names") or ["/?"])[0].lstrip("/")
+			fields = map_fields(c)
 			units.append({
 				"name": name, "kind": "container", "sub": c.get("Image", "-"),
 				"state": self._container_state(c), "uptime": c.get("Status", "-"),
-				"restarts": 0, "ports": "-", "health": "-", "pid": "-", "_id": c.get("Id"),
+				"restarts": 0, "ports": ", ".join(fields["published"]) or "-", "health": "-", "pid": "-", "_id": c.get("Id"),
+				**fields,
 			})
 		return {"units": units, "metrics": self._host_metrics(host)}
 

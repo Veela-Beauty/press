@@ -185,6 +185,45 @@ class TestSshDocker(FrappeTestCase):
 		self.assertEqual(cfg["state"], "exit2")  # exited code 2
 		self.assertEqual(cfg["kind"], "container")
 
+	def test_map_fields_keeps_only_the_map_labels(self):
+		from press.infra.adapters.ssh_docker import map_fields
+
+		c = {
+			"Labels": {
+				"com.docker.compose.project": "netbox",
+				"com.docker.compose.service": "netbox",
+				"com.docker.compose.project.working_dir": "/opt/netbox",
+				"com.docker.compose.depends_on": "postgres:service_healthy:false,redis:service_started:false",
+				"traefik.http.routers.nb.rule": "Host(`netbox.example.com`) || Host(`nb.example.com`)",
+				"traefik.http.middlewares.auth.basicauth.users": "admin:$apr1$secret-hash",
+				"com.docker.compose.config-hash": "abc",
+			},
+			"Ports": [
+				{"IP": "127.0.0.1", "PrivatePort": 8080, "PublicPort": 8000, "Type": "tcp"},
+				{"IP": "0.0.0.0", "PrivatePort": 443, "PublicPort": 443, "Type": "tcp"},
+				{"IP": "::", "PrivatePort": 443, "PublicPort": 443, "Type": "tcp"},
+				{"PrivatePort": 5432, "Type": "tcp"},
+			],
+			"NetworkSettings": {"Networks": {"netbox_default": {}, "traefik_default": {}}},
+		}
+		out = map_fields(c)
+		self.assertEqual(out["stack"], "netbox")
+		self.assertEqual(out["folder"], "/opt/netbox")
+		self.assertEqual(out["needs"], ["postgres", "redis"])
+		self.assertEqual(out["networks"], ["netbox_default", "traefik_default"])
+		self.assertEqual(out["published"], ["0.0.0.0:443->443/tcp", "127.0.0.1:8000->8080/tcp"])
+		self.assertEqual(out["inside"], ["5432/tcp"])
+		self.assertEqual(out["web"], ["nb.example.com", "netbox.example.com"])
+		self.assertNotIn("secret-hash", repr(out))
+
+	def test_map_fields_on_a_container_started_by_hand(self):
+		from press.infra.adapters.ssh_docker import map_fields
+
+		out = map_fields({"Names": ["/registry"]})
+		self.assertEqual(out["stack"], "")
+		self.assertEqual(out["needs"], [])
+		self.assertEqual(out["published"], [])
+
 	def test_control_validates_action_and_id(self):
 		from press.infra.adapters.ssh_docker import SshDockerAdapter
 
