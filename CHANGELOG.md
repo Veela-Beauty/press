@@ -4,6 +4,16 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: Insights tab in plain words (0.7.104)
+
+### Changed
+- SANAD AI Analytics, Insights (owner, 30 Nov: "Insights — Adoption: AI slop here"). The heading is Adoption (the tab
+  already says Insights, and the long dash is gone); labels are in sentence case, not uppercase; the tiles say Seats in
+  use, Requests per active user, Tool calls per request and Active on the latest day (a percent of the period's active
+  users, which is what the hub computes, not "DAU / WAU"); the weekly bars' legend says 10 or more, 3 to 9, 1 or 2.
+  Guard: `src/components/admin/insights-text.test.js` (no long dash, uppercase label, math sign or repeated tab name;
+  it fails on the old text). vitest `src/components/admin`: 6 files, 94 tests pass.
+
 ## 30-11-2026: The Map view on the Infrastructure page (0.7.103)
 
 ### Added

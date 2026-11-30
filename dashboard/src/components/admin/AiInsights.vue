@@ -1,7 +1,7 @@
 <template>
 	<div class="space-y-4">
 		<div class="flex items-center justify-between">
-			<h3 class="text-base font-semibold">Insights — Adoption</h3>
+			<h3 class="text-base font-semibold">Adoption</h3>
 			<select v-model="period" class="rounded border border-gray-200 px-2 py-1 text-xs">
 				<option value="month">Last 30 days</option>
 				<option value="week">Last 7 days</option>
@@ -11,31 +11,29 @@
 		<!-- Adoption KPIs -->
 		<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 			<div class="rounded-lg border border-gray-200 bg-white p-4">
-				<p class="text-xs font-medium uppercase text-gray-500">Seat utilization</p>
+				<p class="text-xs font-medium text-gray-500">Seats in use</p>
 				<p class="mt-1 text-2xl font-bold">{{ a.seat_utilization_pct }}%</p>
-				<p class="text-xs text-gray-400">{{ a.active_seats }} / {{ a.licensed_seats }} active</p>
+				<p class="text-xs text-gray-400">{{ a.active_seats }} of {{ a.licensed_seats }} seats used</p>
 			</div>
 			<div class="rounded-lg border border-gray-200 bg-white p-4">
-				<p class="text-xs font-medium uppercase text-gray-500">Depth / active user</p>
+				<p class="text-xs font-medium text-gray-500">Requests per active user</p>
 				<p class="mt-1 text-2xl font-bold">{{ fmt(a.depth_per_active) }}</p>
-				<p class="text-xs text-gray-400">requests per active user</p>
 			</div>
 			<div class="rounded-lg border border-gray-200 bg-white p-4">
-				<p class="text-xs font-medium uppercase text-gray-500">Tool-backed rate</p>
-				<p class="mt-1 text-2xl font-bold">{{ fmt(a.tool_backed_rate) }}×</p>
-				<p class="text-xs text-gray-400">tool calls per request</p>
+				<p class="text-xs font-medium text-gray-500">Tool calls per request</p>
+				<p class="mt-1 text-2xl font-bold">{{ fmt(a.tool_backed_rate) }}</p>
 			</div>
 			<div class="rounded-lg border border-gray-200 bg-white p-4">
-				<p class="text-xs font-medium uppercase text-gray-500">Stickiness</p>
-				<p class="mt-1 text-2xl font-bold">{{ fmt(a.stickiness) }}</p>
-				<p class="text-xs text-gray-400">DAU ÷ WAU</p>
+				<p class="text-xs font-medium text-gray-500">Active on the latest day</p>
+				<p class="mt-1 text-2xl font-bold">{{ pct(a.stickiness) }}</p>
+				<p class="text-xs text-gray-400">of the period's active users</p>
 			</div>
 		</div>
 
 		<div class="grid gap-3 lg:grid-cols-2">
 			<!-- WAU by depth tier -->
 			<div class="rounded-lg border border-gray-200 bg-white p-4">
-				<h4 class="mb-3 text-xs font-semibold uppercase text-gray-500">Weekly active users by depth</h4>
+				<h4 class="mb-3 text-xs font-semibold text-gray-500">Weekly users, by requests each</h4>
 				<div v-if="!wau.length" class="py-6 text-center text-xs text-gray-400">No weekly activity yet.</div>
 				<div v-for="w in wau" :key="w.week" class="mb-2.5">
 					<div class="mb-1 flex justify-between text-xs text-gray-500"><span>{{ w.week }}</span><span>{{ w.light + w.regular + w.power }} {{ w.light + w.regular + w.power === 1 ? 'user' : 'users' }}</span></div>
@@ -46,15 +44,15 @@
 					</div>
 				</div>
 				<div class="mt-3 flex gap-4 text-[11px] text-gray-500">
-					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-blue-900"></i>Power 10+</span>
-					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-blue-500"></i>Regular 3–9</span>
-					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-blue-300"></i>Light 1–2</span>
+					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-blue-900"></i>10 or more</span>
+					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-blue-500"></i>3 to 9</span>
+					<span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-blue-300"></i>1 or 2</span>
 				</div>
 			</div>
 
 			<!-- Top DocTypes -->
 			<div class="rounded-lg border border-gray-200 bg-white p-4">
-				<h4 class="mb-3 text-xs font-semibold uppercase text-gray-500">DocTypes used</h4>
+				<h4 class="mb-3 text-xs font-semibold text-gray-500">Most used DocTypes</h4>
 				<div v-if="!doctypes.length" class="py-6 text-center text-xs text-gray-400">No DocType activity yet.</div>
 				<div v-for="d in doctypes" :key="d.name" class="mb-2">
 					<div class="flex items-center justify-between text-xs"><span class="text-gray-700">{{ d.name }}</span><span class="text-gray-500">{{ d.count }}</span></div>
@@ -65,7 +63,7 @@
 
 		<!-- Per-user adoption -->
 		<div class="rounded-lg border border-gray-200 bg-white p-4">
-			<h4 class="mb-3 text-xs font-semibold uppercase text-gray-500">Per-user adoption</h4>
+			<h4 class="mb-3 text-xs font-semibold text-gray-500">By user</h4>
 			<table class="w-full text-xs">
 				<thead>
 					<tr class="border-b border-gray-100 text-left text-gray-500">
@@ -78,7 +76,7 @@
 						<td class="text-right">{{ u.requests }}</td>
 						<td class="text-right text-gray-500">{{ u.tools_used }}</td>
 					</tr>
-					<tr v-if="loading"><td colspan="3" class="py-6 text-center text-gray-400">Loading…</td></tr>
+					<tr v-if="loading"><td colspan="3" class="py-6 text-center text-gray-400">Loading</td></tr>
 					<tr v-if="!loading && !perUser.length"><td colspan="3" class="py-6 text-center text-gray-400">No usage recorded yet.</td></tr>
 				</tbody>
 			</table>
@@ -117,6 +115,7 @@ export default {
 			this.loading = false;
 		},
 		fmt(n) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); },
+		pct(n) { return `${Math.round(Number(n || 0) * 100)}%`; },
 		seg(n) { const max = Math.max(...this.wau.map((w) => w.light + w.regular + w.power), 1); return (n / max) * 100 + '%'; },
 		bar(count, list) { const max = Math.max(...list.map((x) => x.count), 1); return Math.max(3, Math.round((count / max) * 100)) + '%'; },
 	},
