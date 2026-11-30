@@ -186,6 +186,9 @@ class Team(Document):
 		doc.user_info = user
 		doc.balance = self.get_balance()
 		doc.is_desk_user = user.user_type == "System User"
+		from press.api.messaging import is_platform_owner
+
+		doc.is_platform_owner = is_platform_owner()  # the Communications menu (SMS costs and every team's sites)
 		doc.is_support_agent = has_role("Press Support Agent")
 		doc.can_request_access = has_role("Press Support Agent")
 		doc.valid_teams = get_valid_teams_for_user(frappe.session.user)

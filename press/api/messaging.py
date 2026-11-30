@@ -40,9 +40,17 @@ def _is_system_user():
 	return frappe.db.get_value("User", frappe.session.user, "user_type") == "System User"
 
 
+def is_platform_owner():
+	"""A Press role belongs to one team, so "Platform Admin" inside a customer's team must never open pages that list every
+	team's sites and costs: the global Frappe role System Manager (Administrator and the owner) is needed as well. The Team
+	form's onload sends the same answer to the dashboard menu (team.py is_platform_owner)."""
+	return _is_system_user() and "System Manager" in frappe.get_roles() and has_role_access("Platform Admin")
+
+
 def _only_owner():
-	if not (_is_system_user() and has_role_access("Platform Admin")):
-		raise frappe.PermissionError(frappe._("Only the Platform Admin sees SMS costs and providers."))
+	"""frappe.throw, not raise: the dashboard shows the message instead of "Internal Server Error"."""
+	if not is_platform_owner():
+		frappe.throw(frappe._("Only the Platform Admin sees SMS costs and providers."), frappe.PermissionError)
 
 
 def _country(e164):
