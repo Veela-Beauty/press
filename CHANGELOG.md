@@ -4,6 +4,22 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: The Add account dialog guides the admin, with two Claude flows (0.7.95)
+
+### Changed
+- Providers, Add account (prototype PRS-SP-27, owner approved 30 Nov): the dialog uses the screen width. Provider and a "How to connect"
+  card (the catalog steps, commands as code) on the left, the fields on the right; one column below 900 px with the steps closed.
+  Each option has a one-line hint (Account label, Serve as model, Weight, Monthly budget).
+- Two Claude flows instead of one box. "Anthropic API key" keeps Weight and Monthly budget. "Claude subscription token" names the
+  field Subscription token, always asks Only for (person), picks Serve as model from the three mapped names and hides Weight and
+  budget. A subscription token in the API key flow, or an API key in the token flow, is refused in place and the button is disabled.
+- Choosing another provider clears what was pasted. A "Google AI (Antigravity CLI)" row opens steps only, with Close.
+- Needs sanad_ai_control_center 0.3.2 (catalog rows, `model_names`, the model map).
+- Tests: `ai-providers-token.test.js` rewritten for the two flows (12). ESLint crashes in its prettier plugin on this setup, on
+  untouched files too, so it was not run.
+
+---
+
 ## 30-11-2026: The SMS owner check no longer depends on the selected team (0.7.94)
 
 ### Fixed

@@ -130,6 +130,11 @@ export const manageSeatArgs = (m, action) => {
 
 // A Claude subscription token (`claude setup-token`) is for one person: the Providers form then asks "Only for (person)".
 // The prefix is the one the control center and the gateway use.
+/** A guide step as text and `code` parts, so a command shows as code without v-html. */
+export function stepParts(text) {
+	return String(text || '').split('`').map((t, i) => ({ code: i % 2 === 1, text: t })).filter((p) => p.text);
+}
+
 export const isSubscriptionToken = (key) => String(key || '').trim().startsWith('sk-ant-oat');
 
 export const seatChoices = (seats = []) =>
