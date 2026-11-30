@@ -87,7 +87,10 @@
                   <span class="inline-block h-[7px] w-[7px] rounded-full" :class="dotClass(nodeDot(node))" />
                 </span>
               </td>
-              <td class="py-2.5 pr-3 font-mono font-medium text-gray-900">{{ node.name }}</td>
+              <td class="py-2.5 pr-3 font-mono font-medium text-gray-900">
+                {{ node.name }}
+                <Button v-if="onMap(node)" class="ml-2 font-sans" :aria-label="__('Open {0} in the map', [node.name])" @click.stop="$emit('map', node.name)" @keydown.enter.stop @keydown.space.stop>{{ __('Map') }}</Button>
+              </td>
               <td class="px-3 py-2.5">
                 <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="isManaged(node) ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600'">
                   {{ isManaged(node) ? 'Managed' : 'Press' }}
@@ -148,11 +151,12 @@
             &middot; <span :class="cellsOf(node).reboot > 0 ? 'font-semibold text-amber-700' : ''">{{ __('Reboot') }} {{ formatCount(cellsOf(node).reboot) }}</span>
             &middot; {{ __('Security') }} {{ cellsOf(node).wazuh.text }}
           </div>
-          <div class="mt-3 border-t border-gray-100 pt-2">
-            <span class="flex items-center gap-1.5">
+          <div class="mt-3 flex items-center border-t border-gray-100 pt-2">
+            <span class="flex flex-1 items-center gap-1.5">
               <span class="inline-block h-[7px] w-[7px] shrink-0 rounded-full" :class="dotClass(statusInfo(node).dot)" />
               <span class="text-xs" :class="textClass(statusInfo(node).dot)">{{ statusInfo(node).text }}</span>
             </span>
+            <Button v-if="onMap(node)" :aria-label="__('Open {0} in the map', [node.name])" @click.stop="$emit('map', node.name)" @keyup.enter.stop>{{ __('Map') }}</Button>
           </div>
         </div>
       </div>
@@ -175,7 +179,9 @@ const props = defineProps({
   // the hub's get_server_security answer: null while loading or when it failed
   serverSecurity: { type: Object, default: null },
 });
-defineEmits(['open', 'add', 'openUnit', 'reload']);
+defineEmits(['open', 'add', 'openUnit', 'reload', 'map']);
+// The map draws managed Docker hosts only (prototype PRS-SP-33: a Map link on each)
+const onMap = (n) => isManaged(n) && n.server_type === 'docker';
 
 const HOST_STATS_NOTE = 'Host stats unavailable: the sidecar could not read the host /proc (re-run it with the host /proc + root mounts).';
 

@@ -1,6 +1,7 @@
 // Pure view-model of the Infrastructure Map (prototype docs/prototypes/infra-map, approved 28 Nov): one managed Docker
 // host's containers as stacks, the networks they share, and where each box sits. No Vue imports - unit-tested.
 import { __ } from './i18n';
+import { isDown, securityReady } from './infra-derive';
 
 export const BOX_W = 280;
 export const NODE_W = 230;
@@ -131,3 +132,49 @@ export function edges(nets, nodes, pos) {
   });
   return out;
 }
+
+// --- Server picker (prototype PRS-SP-33): the managed Docker hosts, the ones needing attention first, worst first ---
+function hostCounts(n, security) {
+  const ready = securityReady(security);
+  const findings = ready ? (security.findings || []).filter((f) => f.node === n.name) : [];
+  const row = ready ? (security.servers || []).find((s) => (s.node || s.name) === n.name) : null;
+  const known = !!row && row.status !== 'New' && !row.stale;
+  return {
+    crit: findings.filter((f) => f.severity === 'Critical').length,
+    high: findings.filter((f) => f.severity === 'High').length,
+    silent: row?.status === 'Silent' ? 1 : 0,
+    unreachable: n.health === 'unknown' ? 1 : 0,
+    down: (n.units || []).filter((u) => isDown(u.state)).length,
+    update: known ? Number(row.update_now) || 0 : 0,
+    reboot: known ? Number(row.reboot_clears) || 0 : 0,
+  };
+}
+
+export function rankHosts(nodes, security) {
+  const ranked = mapHosts(nodes).map((n) => {
+    const c = hostCounts(n, security);
+    const parts = [
+      c.crit && __('Critical {0}', [c.crit]), c.high && __('High {0}', [c.high]), c.silent && __('Silent'),
+      c.unreachable && __('Not reachable'), c.down && __('{0} down', [c.down]), c.update && __('Update {0}', [c.update]),
+      c.reboot && __('Reboot'),
+    ].filter(Boolean);
+    const red = c.high || c.silent || c.unreachable || c.down;
+    const tone = c.crit ? 'crit' : red ? 'high' : c.update || c.reboot ? 'amber' : 'ok';
+    return {
+      name: n.name, stacks: stacksOf(n).filter((s) => !s.loose).length, tone, attention: tone !== 'ok',
+      label: parts.length ? parts.slice(0, 2).join(' · ') : __('nothing open'),
+      score: [c.crit, c.high + c.silent + c.unreachable, c.down, c.update, c.reboot],
+    };
+  });
+  const worse = (a, b) => a.score.reduce((d, v, i) => d || b.score[i] - v, 0);
+  return [
+    ...ranked.filter((h) => h.attention).sort((a, b) => worse(a, b) || a.name.localeCompare(b.name)),
+    ...ranked.filter((h) => !h.attention).sort((a, b) => a.name.localeCompare(b.name)),
+  ];
+}
+
+// The address keys of the Servers tab: ?view=cards, ?view=map&server=<name>; List is the default and writes nothing
+export const viewQuery = (view, server) => ({
+  view: view === 'list' ? undefined : view,
+  server: view === 'map' ? server || undefined : undefined,
+});

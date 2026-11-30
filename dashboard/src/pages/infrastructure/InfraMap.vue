@@ -3,17 +3,8 @@
        what each runs and which networks they share. Read only; the containers' controls stay in the List view. -->
   <div class="relative flex flex-col overflow-hidden rounded-lg border border-gray-200" style="height: calc(100vh - 190px); min-height: 480px">
     <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 px-3 py-2">
-      <!-- the portal's own Button (size sm), so this row matches every other toolbar -->
-      <Button
-        v-for="h in hosts"
-        :key="h.name"
-        :variant="h.name === host?.name ? 'solid' : 'subtle'"
-        :aria-pressed="h.name === host?.name"
-        @click="show(h.name)"
-      >
-        {{ h.name }}
-        <span class="ml-1.5 opacity-70">{{ stacksOf(h).filter((s) => !s.loose).length }}</span>
-      </Button>
+      <!-- one picker for 2 or 30 servers (prototype PRS-SP-33); the rest is the portal's own Button (size sm) -->
+      <InfraServerPicker :hosts="ranked" :model-value="host?.name || ''" :missing="missing" @update:model-value="show" @add="emit('add')" />
       <div class="mx-1 h-5 w-px bg-gray-200" />
       <Button :aria-label="__('Zoom out')" @click="zoomBy(1 / 1.2)"><template #icon><lucide-minus class="h-4 w-4" /></template></Button>
       <span class="w-10 text-center text-base tabular-nums text-gray-600">{{ Math.round(zoom * 100) }}%</span>
@@ -48,6 +39,9 @@
       @pointercancel="onUp"
     >
       <div v-if="!hosts.length" class="p-6 text-sm text-gray-600">{{ __('No managed Docker server yet. Add one with Add host in the List view.') }}</div>
+      <div v-else-if="!host" class="flex gap-4 p-6" :aria-label="__('Loading')">
+        <div v-for="i in 3" :key="i" class="h-24 w-64 animate-pulse rounded-md bg-gray-200" />
+      </div>
       <div v-else-if="!stacks.length" class="p-6 text-sm text-gray-600">
         {{ host.health === 'unknown' ? __('{0} could not be read: {1}', [host.name, host.last_error || __('no answer')]) : __('No containers on {0}', [host.name]) }}
       </div>
@@ -140,19 +134,33 @@ import { Button } from 'frappe-ui';
 import { __ } from './i18n';
 import {
   BOX, BOX_W, NODE_W, NODE_H, mapHosts, stacksOf, sharedNetworks, stackState, runningCount, webs, shortImage, netLabel,
-  placeLine, rowHit, matches, boxHeight, layout, edges,
+  placeLine, rowHit, matches, boxHeight, layout, edges, rankHosts,
 } from './infra-map';
 import InfraMapDetails from './InfraMapDetails.vue';
+import InfraServerPicker from './InfraServerPicker.vue';
 
-const props = defineProps({ nodes: { type: Array, default: () => [] } });
-const emit = defineEmits(['server']);
+const props = defineProps({
+  nodes: { type: Array, default: () => [] },
+  serverSecurity: { type: Object, default: null }, // the hub's answer, to put the servers needing attention first
+  securityLoading: { type: Boolean, default: false },
+  initialServer: { type: String, default: '' }, // from the address (?server=)
+  missing: { type: Number, default: 0 }, // servers on the page the map cannot draw yet
+});
+const emit = defineEmits(['server', 'add']);
 
 const DOT = { ok: 'bg-green-600', part: 'bg-amber-600', off: 'bg-gray-400' };
 const STORE = 'infra-map-';
 
 const hosts = computed(() => mapHosts(props.nodes));
-const server = ref('');
-const host = computed(() => hosts.value.find((h) => h.name === server.value) || hosts.value[0] || null);
+const ranked = computed(() => rankHosts(props.nodes, props.serverSecurity));
+const server = ref(props.initialServer || '');
+// No server chosen yet: the one needing attention most. It is fixed once the security answer is in, so a poll never
+// moves the map to another server under the reader.
+const byName = (name) => hosts.value.find((h) => h.name === name) || null;
+const host = computed(() => byName(server.value) || (props.securityLoading ? null : byName(ranked.value[0]?.name)));
+watch([() => ranked.value[0]?.name, () => props.securityLoading], ([first, loading]) => {
+  if (!byName(server.value) && first && !loading) server.value = first;
+}, { immediate: true });
 const stacks = computed(() => stacksOf(host.value));
 const nets = computed(() => sharedNetworks(stacks.value));
 
@@ -337,7 +345,7 @@ async function show(name, unit) {
 }
 defineExpose({ show, hasHost: (name) => hosts.value.some((h) => h.name === name) });
 
-watch(() => host.value?.name, (name) => emit('server', name || ''), { immediate: true });
+watch(() => host.value?.name, (name) => { if (name) emit('server', name); }, { immediate: true });
 
 // Fit once the first server has data (the tree loads after the page)
 watch(() => host.value?.name && stacks.value.length > 0, async (ready, was) => {

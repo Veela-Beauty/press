@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapHosts, stacksOf, sharedNetworks, stackState, boxHeight, layout, edges, matches, netLabel, BOX } from './infra-map';
+import { mapHosts, stacksOf, sharedNetworks, stackState, boxHeight, layout, edges, matches, netLabel, BOX, rankHosts, viewQuery } from './infra-map';
 
 const unit = (name, stack, extra = {}) => ({
   name, kind: 'container', sub: `docker.io/library/${name}:1`, state: 'run', _id: name.padEnd(12, 'a'), stack,
@@ -97,3 +97,48 @@ describe('infrastructure map', () => {
     expect(netLabel('paperclip_internal')).toBe('paperclip_internal network');
   });
 });
+
+describe('server picker order (prototype PRS-SP-33)', () => {
+  const host = (name, units = [], health = 'up') => ({ name, kind: 'managed', server_type: 'docker', health, units });
+  const nodes = [
+    host('quiet-a', [unit('a1', 'web')]),
+    host('sandbox', [unit('s1', 'web', { state: 'exit2' }), unit('s2', 'web', { state: 'exit2' })]),
+    host('prod', [unit('p1', 'web')]),
+    host('lipton', [unit('l1', 'web')]),
+    host('lost', [], 'unknown'),
+    host('quiet-b', [unit('b1', 'web')]),
+    { name: 'press-f1', kind: 'press' },
+  ];
+  const security = {
+    available: true,
+    findings: [{ node: 'prod', severity: 'Critical' }, { node: 'prod', severity: 'High' }, { node: 'sandbox', severity: 'High' }],
+    servers: [{ node: 'lipton', status: 'Connected', update_now: 12, reboot_clears: 0 }, { node: 'quiet-a', status: 'New', update_now: 9 }],
+  };
+
+  it('puts the worst first, then everything else A to Z', () => {
+    expect(rankHosts(nodes, security).map((h) => h.name)).toEqual(['prod', 'sandbox', 'lost', 'lipton', 'quiet-a', 'quiet-b']);
+  });
+
+  it('says what is wrong, at most two things, and nothing open plainly', () => {
+    const by = Object.fromEntries(rankHosts(nodes, security).map((h) => [h.name, h]));
+    expect(by.prod).toMatchObject({ label: 'Critical 1 · High 1', tone: 'crit', attention: true });
+    expect(by.sandbox).toMatchObject({ label: 'High 1 · 2 down', tone: 'high' });
+    expect(by.lost.label).toBe('Not reachable');
+    expect(by.lipton).toMatchObject({ label: 'Update 12', tone: 'amber' });
+    expect(by['quiet-a']).toMatchObject({ label: 'nothing open', tone: 'ok', attention: false });
+  });
+
+  it('never counts a server the monitoring has not read yet, and works with no security answer', () => {
+    expect(rankHosts(nodes, null).map((h) => h.name)).toEqual(['lost', 'sandbox', 'lipton', 'prod', 'quiet-a', 'quiet-b']);
+  });
+});
+
+describe('Servers tab address', () => {
+  it('writes view and server together, and nothing for List', () => {
+    expect(viewQuery('list', 'press-f1')).toEqual({ view: undefined, server: undefined });
+    expect(viewQuery('cards', 'press-f1')).toEqual({ view: 'cards', server: undefined });
+    expect(viewQuery('map', 'press-f1')).toEqual({ view: 'map', server: 'press-f1' });
+    expect(viewQuery('map', '')).toEqual({ view: 'map', server: undefined });
+  });
+});
+

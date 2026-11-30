@@ -1,4 +1,4 @@
 # -*- coding: utf-8 -*-
 
 
-__version__ = "0.7.105"
+__version__ = "0.7.106"
