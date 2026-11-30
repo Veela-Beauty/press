@@ -15,6 +15,17 @@ export function useSecurityFindings() {
 	return createResource({ url: 'press.api.infra_board.get_security_findings', auto: true });
 }
 
+// Server security from the Watch Tower Hub (decision D17): the Wazuh numbers per server and the open Critical and
+// High findings. A GET: the hub method answers GET only. When the hub app is not on this site the call fails and the
+// page says so (NeedsAttention's note); it never shows a clean list on missing data.
+export function useServerSecurity() {
+	return createResource({
+		url: 'sanad_ai_control_center.watch_tower_hub.servers.get_server_security',
+		method: 'GET',
+		auto: true,
+	});
+}
+
 // Gate-0 preflight: is the managed-host control plane provisioned? Drives the
 // banner that tells an operator what is missing instead of a silent "Unreachable".
 export function useGate0Status() {

@@ -88,3 +88,131 @@ describe('canStart', () => {
   it('stopped states offer Start', () => ['stop', 'exit0', 'exit2', 'down'].forEach((s) => expect(d.canStart(s)).toBe(true)));
   it('running states and dead do not', () => ['run', 'heal', 'unhealth', 'restart', 'active', 'pause', 'dead'].forEach((s) => expect(d.canStart(s)).toBe(false)));
 });
+
+// --- Server security (decision D17): the hub's get_server_security answer next to the tree ---
+const hub = (over = {}) => ({
+  available: true, reader_stale: false, as_of: '2026-11-27 17:42:10', findings_total: 1,
+  servers: [
+    { name: 'press-ctrl', node: 'press-ctrl', environment: 'Production', status: 'Connected', last_read_at: '2026-11-27 17:40:00', running_kernel: '5.15.0-173', update_now: 32, pro_only: 11, reboot_clears: 1014, no_fix_yet: 585 },
+    { name: 'sandbox-1', node: 'sandbox-1', environment: 'Production', status: 'Connected', last_read_at: '2026-11-27 17:40:00', running_kernel: '6.8.0-110', update_now: 0, pro_only: 53, reboot_clears: 1631, no_fix_yet: 167 },
+    { name: 'press-f1', node: 'f1.example.test', environment: 'Staging', status: 'Silent', last_read_at: '2026-11-27 15:00:00', running_kernel: '', update_now: 0, pro_only: 0, reboot_clears: 0, no_fix_yet: 0 },
+    { name: 'u4', node: 'u4', environment: 'Dev', status: 'New', last_read_at: null, running_kernel: '', update_now: 0, pro_only: 0, reboot_clears: 0, no_fix_yet: 0 },
+  ],
+  upstream: { available: true, sites_behind: 96, worst_severity: 'Critical', patch_by: '2026-12-11' },
+  findings: [{ name: 'press-ctrl::Wazuh:abc', where: 'press-ctrl', node: 'press-ctrl', site: null, source: 'Wazuh', finding_type: 'Wazuh alert', severity: 'Critical', subject: 'sshd: 12 failed logins from one address', raised_on: '2026-11-27 17:01:00' }],
+  ...over,
+});
+
+describe('securityReady', () => {
+  it('is true only for an available answer', () => expect(d.securityReady(hub())).toBe(true));
+  it('is false for nothing, a failed read and an unavailable hub', () => {
+    expect(d.securityReady(null)).toBe(false);
+    expect(d.securityReady(undefined)).toBe(false);
+    expect(d.securityReady(hub({ available: false }))).toBe(false);
+  });
+});
+describe('securityIndex', () => {
+  it('keys the rows by the name the Infrastructure list shows', () => {
+    const idx = d.securityIndex(hub());
+    expect(Object.keys(idx).sort()).toEqual(['f1.example.test', 'press-ctrl', 'sandbox-1', 'u4']);
+    expect(d.securityIndex(hub({ available: false }))).toEqual({});
+  });
+});
+describe('securityCells', () => {
+  const idx = d.securityIndex(hub());
+  it('gives the numbers and the Wazuh state of a connected server', () => {
+    expect(d.securityCells(idx['press-ctrl'])).toEqual({ update: 32, reboot: 1014, wazuh: { text: 'Connected', dot: 'up' } });
+  });
+  it('shows a server not read yet as waiting, numbers not known', () => {
+    expect(d.securityCells(idx.u4)).toEqual({ update: null, reboot: null, wazuh: { text: 'Waiting', dot: 'unk' } });
+  });
+  it('shows a silent server with its last numbers and a red dot', () => {
+    expect(d.securityCells(idx['f1.example.test']).wazuh).toEqual({ text: 'Silent', dot: 'down' });
+  });
+  it('says No agent for a server the hub does not know, and n/a when the hub cannot be read', () => {
+    expect(d.securityCells(undefined).wazuh).toEqual({ text: 'No agent', dot: 'unk' });
+    expect(d.securityCells(undefined, false)).toEqual({ update: null, reboot: null, wazuh: { text: 'n/a', dot: 'unk' } });
+  });
+});
+describe('securityLine and formatCount', () => {
+  it('writes the cards line', () => {
+    const idx = d.securityIndex(hub());
+    expect(d.securityLine(d.securityCells(idx['press-ctrl']))).toBe('Update now 32 · Reboot 1,014 · Wazuh Connected');
+  });
+  it('writes only the Wazuh state when the numbers are not known', () => {
+    expect(d.securityLine(d.securityCells(undefined))).toBe('Wazuh No agent');
+  });
+  it('groups thousands', () => expect(d.formatCount(1975)).toBe('1,975'));
+});
+describe('serverAttention', () => {
+  it('lists Silent first, then Update, then Reboot (biggest first, Production before the rest)', () => {
+    const rows = d.serverAttention(hub());
+    expect(rows.map((r) => r.key)).toEqual(['Silent|press-f1', 'Update|press-ctrl', 'Reboot|sandbox-1', 'Reboot|press-ctrl']);
+    expect(rows[0]).toMatchObject({ severity: 'Silent', label: 'Silent', where: 'press-f1', node: 'f1.example.test', what: 'Wazuh has not heard from this server for 30 minutes' });
+    expect(rows[1].what).toBe('32 critical or high flaws a plain update fixes');
+    expect(rows[3].what).toBe('A reboot clears 1,014 flaws (running kernel 5.15.0-173)');
+  });
+  it('gives no row for a server not read yet, and none when the hub cannot be read', () => {
+    expect(d.serverAttention(hub()).some((r) => r.where === 'u4')).toBe(false);
+    expect(d.serverAttention(hub({ available: false }))).toEqual([]);
+    expect(d.serverAttention(null)).toEqual([]);
+  });
+  it('leaves the kernel out when it is not known', () => {
+    const p = hub({ servers: [{ ...hub().servers[0], running_kernel: '', update_now: 0 }] });
+    expect(d.serverAttention(p)[0].what).toBe('A reboot clears 1,014 flaws');
+  });
+});
+describe('findingRows', () => {
+  it('maps a hub finding to a row with its server or client to open', () => {
+    expect(d.findingRows(hub())).toEqual([{ key: 'press-ctrl::Wazuh:abc', severity: 'Critical', label: 'Critical', where: 'press-ctrl', node: 'press-ctrl', site: null, source: 'Wazuh', type: 'Wazuh alert', what: 'sshd: 12 failed logins from one address' }]);
+  });
+  it('falls back to the finding type when the subject is empty, and to nothing when the hub is not read', () => {
+    const p = hub({ findings: [{ ...hub().findings[0], subject: '' }] });
+    expect(d.findingRows(p)[0].what).toBe('Wazuh alert');
+    expect(d.findingRows(null)).toEqual([]);
+  });
+});
+describe('upstreamRow', () => {
+  it('gives ONE row for all the sites behind a security fix, with the worst severity and the earliest date', () => {
+    expect(d.upstreamRow(hub())).toEqual([{ key: 'Upstream|sites', severity: 'Critical', label: 'Critical', where: 'Client sites', node: null, site: null, link: { name: 'Watch Tower Updates' }, what: '96 sites are behind a security fix, patch by 2026-12-11' }]);
+  });
+  it('writes the singular, and leaves the date out when there is none', () => {
+    const one = hub({ upstream: { available: true, sites_behind: 1, worst_severity: 'High', patch_by: null } });
+    expect(d.upstreamRow(one)[0]).toMatchObject({ severity: 'High', what: '1 site is behind a security fix' });
+  });
+  it('gives no row when none is behind, when the update watch did not read, or when the hub cannot be read', () => {
+    expect(d.upstreamRow(hub({ upstream: { available: true, sites_behind: 0, worst_severity: null, patch_by: null } }))).toEqual([]);
+    expect(d.upstreamRow(hub({ upstream: { available: false, sites_behind: 0, worst_severity: null, patch_by: null } }))).toEqual([]);
+    expect(d.upstreamRow(hub({ upstream: undefined }))).toEqual([]);
+    expect(d.upstreamRow(null)).toEqual([]);
+  });
+});
+describe('securityNote', () => {
+  it('says nothing while loading and when all is well', () => {
+    expect(d.securityNote(undefined)).toBe('');
+    expect(d.securityNote(hub())).toBe('');
+  });
+  it('says the hub could not be read after a failure or an unavailable answer', () => {
+    const text = 'Server security is not shown: the Watch Tower Hub could not be read.';
+    expect(d.securityNote(undefined, true)).toBe(text);
+    expect(d.securityNote(hub({ available: false }))).toBe(text);
+  });
+  it('says when no server is read', () => {
+    expect(d.securityNote(hub({ servers: [] }))).toBe('No server is read by Wazuh yet, so server security is not known.');
+  });
+  it('says when the reader stopped, with the last read time', () => {
+    expect(d.securityNote(hub({ reader_stale: true }))).toBe('Wazuh was last read 2026-11-27 17:40, so server findings may be missing.');
+    const none = hub({ reader_stale: true, servers: [{ ...hub().servers[3] }] });
+    expect(d.securityNote(none)).toBe('Wazuh has not been read yet, so server findings may be missing.');
+  });
+});
+describe('headingState', () => {
+  it('is issues whenever something needs attention, even with a note', () => {
+    expect(d.headingState(true, '')).toBe('issues');
+    expect(d.headingState(true, 'a note')).toBe('issues');
+  });
+  it('is unsure, never clear, when nothing is wrong but server security is not fully known', () => {
+    expect(d.headingState(false, 'Server security is not shown: the Watch Tower Hub could not be read.')).toBe('unsure');
+  });
+  it('is clear only with no issue and no note', () => expect(d.headingState(false, '')).toBe('clear'));
+});
