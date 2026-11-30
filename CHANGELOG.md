@@ -4,6 +4,22 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: A subscription token can serve several people (0.7.96)
+
+### Changed
+- Providers, Add account, Claude subscription token (prototype PRS-SP-27, owner approved 30 Nov): a new field "Also for (people)"
+  next to "Only for (person)", which stays the first person and is required. It is one line that says None or "2 selected" and
+  opens a searchable tick list of the live people (never the first person, never a revoked seat). The hint says the risk:
+  Anthropic allows one person per subscription, and everyone shares the plan's limits.
+- The ticked people are sent as `more_seats`. Changing the first person removes them from the ticks; a provider switch or closing
+  the dialog clears the list. The API key flow has no such field.
+- Needs sanad_ai_control_center 0.4.0 (the new table and the rules). Deploy it first: an older control center drops `more_seats`
+  without an error and would save the account for the first person only.
+- Tests: `ai-providers-token.test.js` 25 (7 new), all 80 admin tests pass. ESLint crashes in its prettier plugin on this setup, so it
+  was not run.
+
+---
+
 ## 30-11-2026: The Add account dialog guides the admin, with two Claude flows (0.7.95)
 
 ### Changed
