@@ -4,6 +4,17 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: Needs attention beside the map, portal-size map buttons (0.7.105)
+
+### Changed
+- Infrastructure, Servers, Map (owner, 30 Nov: "put Needs attention on the left like the prototype"; "the title buttons
+  are not the portal size"). In the Map view, Needs attention is a 380 px column on the left about the server open in
+  the map: its security findings, its update and reboot numbers, its stopped containers and its load ("Needs attention
+  on <server>"); the outside check and setup rows stay in List and Cards. A stopped container's Show opens its stack in
+  the map and fades the others (Show again or Esc clears). The map's toolbar and the details' close use the portal's
+  Button (28 px, 14 px text). vitest `src/pages/infrastructure`: 5 files, 106 tests pass (3 new for
+  `serverSecurityFor`, 1 for the column).
+
 ## 30-11-2026: The Map view on the Infrastructure page (0.7.103)
 
 ### Added
