@@ -22,7 +22,7 @@ describe('Infrastructure tabs', () => {
     const views = script.match(/const VIEWS = \[([\s\S]*?)\];/)[1];
     expect([...views.matchAll(/\{ id: '(\w+)', label: '(\w+)' \}/g)].map((m) => m[2])).toEqual(['List', 'Cards', 'Map']);
     expect(template).toMatch(/<ServerList\s+v-if="view !== 'map'"/);
-    expect(template).toMatch(/<InfraMap v-else ref="infraMap" class="min-w-0 flex-1" :nodes="allNodes" @server="mapServer = \$event" \/>/);
+    expect(template).toMatch(/<InfraMap\s+v-else\s+ref="infraMap"/);
   });
 
   it('puts Needs attention in a left column about the open server beside the map (prototype infra-map)', () => {
@@ -46,5 +46,29 @@ describe('Infrastructure tabs', () => {
 
   it('"Open full screen" follows the open tab', () => {
     expect(template).toContain(':href="FRAME_URL[tab]"');
+  });
+});
+
+describe('Map with many servers (prototype PRS-SP-33)', () => {
+  const mapRel = 'pages/infrastructure/InfraMap.vue';
+  const mapSrc = readFileSync(resolve(process.cwd(), 'src', mapRel), 'utf8');
+  const listSrc = readFileSync(resolve(process.cwd(), 'src', 'pages/infrastructure/ServerList.vue'), 'utf8');
+
+  it('switches servers with one picker, not one button per server', () => {
+    expect(mapSrc).toContain('<InfraServerPicker :hosts="ranked"');
+    expect(mapSrc).not.toMatch(/v-for="h in hosts"/);
+  });
+
+  it('opens on the server needing attention most, fixed once the security answer is in', () => {
+    expect(mapSrc).toContain('const ranked = computed(() => rankHosts(props.nodes, props.serverSecurity));');
+    expect(mapSrc).toContain('if (!server.value && first && !loading) server.value = first;');
+  });
+
+  it('keeps the view and the server in the address, and List and Cards open a server in the map', () => {
+    expect(script).toContain("view: v === 'list' ? undefined : v");
+    expect(script).toContain('router.replace({ query: { ...route.query, server: name } })');
+    expect(template).toContain('@map="onMap"');
+    expect(template).toContain(':initial-server="mapStart"');
+    expect(listSrc.match(/\$emit\('map', node\.name\)/g)).toHaveLength(2);
   });
 });
