@@ -1,90 +1,110 @@
 <template>
 	<div class="space-y-4">
-		<!-- Cost summary -->
 		<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 			<div class="rounded-lg border border-gray-200 bg-white p-4">
-				<p class="text-xs font-medium uppercase text-gray-500">Revenue (SAR)</p>
+				<p class="text-xs font-medium text-gray-500">Revenue (SAR)</p>
 				<p class="mt-1 text-2xl font-bold">{{ fmtSar(revenueSar) }}</p>
-				<p class="text-xs text-gray-400">{{ activeSeats }} active × SAR {{ fmtSar(sellPrice) }}/seat</p>
+				<p class="text-xs text-gray-400">{{ activeSeats }} active seats × SAR {{ fmtSar(sellPrice) }}</p>
 			</div>
 			<div class="rounded-lg border border-gray-200 bg-white p-4">
-				<p class="text-xs font-medium uppercase text-gray-500">Cost / 1K requests</p>
-				<p class="mt-1 text-2xl font-bold">${{ costPer1k.toFixed(4) }}</p>
-				<p class="text-xs text-gray-400">${{ totalCost.toFixed(2) }} spend · {{ fmtSar(costSar) }} SAR</p>
-			</div>
-			<div class="rounded-lg border border-gray-200 bg-white p-4">
-				<p class="text-xs font-medium uppercase text-gray-500">Margin (SAR)</p>
+				<p class="text-xs font-medium text-gray-500">Margin (SAR)</p>
 				<p class="mt-1 text-2xl font-bold" :class="marginSar >= 0 ? 'text-green-600' : 'text-red-600'">{{ fmtSar(marginSar) }}</p>
-				<p class="text-xs text-gray-400">{{ marginPct }}% margin</p>
+				<p class="text-xs text-gray-400">{{ marginPct }}% margin on spend</p>
 			</div>
 			<div class="rounded-lg border border-gray-200 bg-white p-4">
-				<p class="text-xs font-medium uppercase text-gray-500">Active seats</p>
-				<p class="mt-1 text-2xl font-bold">{{ activeSeats }}</p>
-				<p class="text-xs text-gray-400">{{ totalSessions }} provisioned</p>
+				<p class="text-xs font-medium text-gray-500">Tokens counted</p>
+				<p class="mt-1 text-2xl font-bold">{{ fmtTokens(tokensCounted) }}</p>
+				<p class="text-xs text-gray-400">cache reads left out</p>
+			</div>
+			<div class="rounded-lg border border-gray-200 bg-white p-4">
+				<p class="text-xs font-medium text-gray-500">Notional cost</p>
+				<p class="mt-1 text-2xl font-bold">{{ fmtUsd(notionalCost) }}</p>
+				<p class="text-xs text-gray-400">subscription seats, API list price, not billed · spend {{ fmtUsd(spendPeriod) }}</p>
 			</div>
 		</div>
 
-		<!-- Usage by user -->
 		<div class="rounded-lg border border-gray-200 bg-white p-4">
 			<div class="mb-3 flex items-center justify-between">
-				<h3 class="text-sm font-semibold">Usage by User</h3>
+				<h3 class="text-sm font-semibold">Usage by user</h3>
 				<select v-model="period" class="rounded border border-gray-200 px-2 py-1 text-xs">
 					<option value="today">Today</option>
 					<option value="week">Last 7 days</option>
 					<option value="month">This month</option>
 				</select>
 			</div>
-			<div class="space-y-2">
-				<div class="grid grid-cols-[140px_1fr_80px_80px] gap-2 border-b border-gray-100 pb-1 text-[10px] font-semibold text-gray-500">
-					<span>User</span><span>Usage</span><span class="text-right">Tokens</span><span class="text-right">Est. cost</span>
-				</div>
-				<div
-					v-for="u in userUsage"
-					:key="u.user"
-					class="grid grid-cols-[140px_1fr_80px_80px] items-center gap-2"
-				>
-					<div>
-						<p class="text-xs font-semibold text-gray-800">{{ u.user.split('@')[0] }}</p>
-						<p class="text-[10px] text-gray-400">{{ u.role }} / {{ u.provider }}</p>
-					</div>
-					<div class="h-1.5 rounded-full bg-gray-100">
-						<div
-							class="h-full rounded-full"
-							:class="u.pct >= 80 ? 'bg-red-500' : u.pct >= 50 ? 'bg-yellow-500' : 'bg-green-500'"
-							:style="{ width: u.pct + '%' }"
-						></div>
-					</div>
-					<span class="text-right text-xs">{{ formatTokens(u.tokens) }}</span>
-					<span class="text-right text-xs text-gray-500">${{ u.cost.toFixed(2) }}</span>
-				</div>
+			<div class="overflow-x-auto">
+				<table class="w-full text-xs">
+					<thead>
+						<tr class="border-b border-gray-100 text-left text-gray-500">
+							<th class="py-2 pr-3 font-medium">User</th>
+							<th class="px-2 font-medium">Type</th>
+							<th class="px-2 font-medium">Share of limit</th>
+							<th class="px-2 text-right font-medium">Tokens</th>
+							<th class="px-2 text-right font-medium">Spend</th>
+							<th class="px-2 text-right font-medium">Notional</th>
+						</tr>
+					</thead>
+					<tbody>
+						<template v-if="loading">
+							<tr v-for="n in 4" :key="'sk' + n" class="border-b border-gray-50">
+								<td colspan="6" class="py-3"><div class="h-4 animate-pulse rounded bg-gray-100"></div></td>
+							</tr>
+						</template>
+						<template v-else>
+							<tr v-for="u in userUsage" :key="u.provider + ':' + u.user" class="border-b border-gray-50">
+								<td class="py-2.5 pr-3">
+									<p class="whitespace-nowrap font-semibold text-gray-800">{{ u.user.split('@')[0] }}</p>
+									<p class="whitespace-nowrap text-[11px] text-gray-400">{{ u.provider }}</p>
+								</td>
+								<td class="px-2">
+									<span class="whitespace-nowrap rounded border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] text-gray-600">{{ u.kind }}</span>
+								</td>
+								<td class="px-2">
+									<div class="flex items-center gap-2">
+										<div class="h-1.5 min-w-[120px] flex-1 rounded-full bg-gray-100">
+											<div class="h-full rounded-full bg-gray-700" :style="{ width: shareWidth(u.pct) }"></div>
+										</div>
+										<span class="w-10 text-right text-gray-500">{{ shareText(u.pct) }}</span>
+									</div>
+								</td>
+								<td class="px-2 text-right" :class="u.tokens ? '' : 'text-gray-400'">{{ fmtTokens(u.tokens) }}</td>
+								<td class="px-2 text-right" :class="u.cost ? '' : 'text-gray-400'">{{ fmtUsd(u.cost) }}</td>
+								<td class="px-2 text-right" :class="u.notional == null ? 'text-gray-400' : ''">{{ u.notional == null ? '-' : fmtUsd(u.notional) }}</td>
+							</tr>
+							<tr v-if="!userUsage.length">
+								<td colspan="6" class="py-6 text-center text-gray-400">No seats yet.</td>
+							</tr>
+						</template>
+					</tbody>
+				</table>
 			</div>
+			<p class="mt-3 text-xs text-gray-500">
+				Share of limit: this month's tokens against the seat's monthly token limit (subscription), or its spend against its
+				budget (API). Notional is the API list price of the same tokens, not an invoice.
+			</p>
 		</div>
 	</div>
 </template>
 
 <script>
 import { call } from 'frappe-ui';
+import { fmtTokens, fmtUsd, shareText, shareWidth } from './usage-cost-derive.js';
 
 export default {
 	name: 'AiUsageCost',
 	data() {
 		return {
 			period: 'month',
-			totalCost: 0,
-			totalTokens: 0,
-			inputTokens: 0,
-			outputTokens: 0,
-			totalSessions: 0,
-			avgDuration: 0,
-			providerBreakdown: '',
+			loading: true,
+			tokensCounted: 0,
+			notionalCost: 0,
+			spendPeriod: 0,
 			userUsage: [],
 			activeSeats: 0,
 			sellPrice: 0,
 			revenueSar: 0,
-			costSar: 0,
 			marginSar: 0,
 			marginPct: 0,
-			costPer1k: 0,
 		};
 	},
 	mounted() {
@@ -96,35 +116,30 @@ export default {
 		},
 	},
 	methods: {
+		fmtTokens,
+		fmtUsd,
+		shareText,
+		shareWidth,
 		async load() {
-			// Live per-seat usage from the gateway control plane (same site).
-			// Soft-fail: if the control-center app isn't reachable, keep zeros.
+			// Per-seat usage from the gateway control plane (same site).
+			// Soft-fail: if the control-center app isn't reachable, keep the empty state.
+			this.loading = true;
 			try {
 				const d = await call('sanad_ai_control_center.api.get_usage_cost', { period: this.period });
-				this.totalCost = d.total_cost;
-				this.totalTokens = d.total_tokens;
-				this.inputTokens = d.input_tokens;
-				this.outputTokens = d.output_tokens;
-				this.totalSessions = d.total_sessions;
-				this.avgDuration = d.avg_duration;
-				this.providerBreakdown = d.provider_breakdown;
-				this.userUsage = d.user_usage;
+				this.tokensCounted = d.tokens_counted || 0;
+				this.notionalCost = d.notional_cost_usd || 0;
+				this.spendPeriod = d.spend_period_usd || 0;
+				this.userUsage = d.user_usage || [];
 				this.activeSeats = d.active_seats || 0;
 				this.sellPrice = d.sell_price_per_seat_sar || 0;
 				this.revenueSar = d.revenue_sar || 0;
-				this.costSar = d.cost_sar || 0;
 				this.marginSar = d.margin_sar || 0;
 				this.marginPct = d.margin_pct || 0;
-				this.costPer1k = d.cost_per_1k_usd || 0;
 			} catch (e) {
-				// control-center unreachable — leave the empty state
+				// control-center unreachable: leave the empty state
+			} finally {
+				this.loading = false;
 			}
-		},
-		formatTokens(n) {
-			if (!n) return '0';
-			if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
-			if (n >= 1_000) return (n / 1_000).toFixed(0) + 'K';
-			return n.toString();
 		},
 		fmtSar(n) {
 			return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });

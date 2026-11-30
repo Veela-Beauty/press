@@ -4,6 +4,19 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: Usage & Cost shows real numbers for every seat (0.7.100)
+
+### Changed
+- The Usage & Cost tab of SANAD AI Analytics (owner, 30 Nov: "the UI needs arranging so it fits all the new kinds"; prototype
+  PRS-SP-30). Usage by user is one table for every kind of seat: the user and the site on one line, a Type (Subscription or
+  API), Share of limit with its number (this month's tokens against a subscription seat's monthly token limit, or spend against
+  an API seat's budget, "-" with no limit), Tokens, Spend and Notional (the API list price of the same tokens, not an invoice).
+  Tokens were a fixed 0 and a subscription seat's cost was 0; the period now changes the table, not one card. The cards are
+  Revenue, Margin, Tokens counted (cache reads left out) and Notional cost, with the spend under it; the "Cost / 1K requests"
+  and "Active seats" cards are gone (the seat count is on the Revenue card), labels are in sentence case and the bar is grey with
+  its number. Needs control center 0.6.0 (`get_usage_cost` and the hourly `usage_days` step). vitest `src/components/admin`:
+  5 files, 86 tests pass (6 new in `usage-cost.test.js`).
+
 ## 30-11-2026: Security, not Wazuh, on the Infrastructure page (0.7.99)
 
 ### Changed
