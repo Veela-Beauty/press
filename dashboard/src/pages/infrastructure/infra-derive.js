@@ -193,5 +193,17 @@ export function securityNote(p, failed = false, loading = false) {
   return '';
 }
 
+// The hub's answer cut to one server, for the Needs attention column beside the map: its findings and its own
+// numbers; the client sites' row is not about a server. Findings the hub did not send stay counted as not shown.
+export function serverSecurityFor(p, server) {
+  if (!securityReady(p)) return p;
+  const findings = (p.findings || []).filter((f) => f.node === server);
+  const unsent = Math.max(0, (p.findings_total || 0) - (p.findings || []).length);
+  return {
+    ...p, findings, findings_total: findings.length + unsent, upstream: null,
+    servers: (p.servers || []).filter((s) => (s.node || s.name) === server),
+  };
+}
+
 // The heading of the Needs attention box: green All clear only when nothing is wrong AND nothing is unknown
 export const headingState = (hasIssues, note) => (hasIssues ? 'issues' : note ? 'unsure' : 'clear');

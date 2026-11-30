@@ -249,3 +249,30 @@ describe('securityNote while loading', () => {
     expect(d.securityNote(hub(), false, true)).toBe('');
   });
 });
+
+describe('serverSecurityFor (the column beside the map)', () => {
+  const p = {
+    available: true, findings_total: 5, upstream: { available: true, sites_behind: 3 },
+    findings: [
+      { name: 'a', severity: 'Critical', where: 'press-f1', node: 'press-f1', subject: 'Disk' },
+      { name: 'b', severity: 'High', where: 'sandbox-1', node: 'daytona-sandbox-1', subject: 'Login' },
+    ],
+    servers: [
+      { name: 'sandbox-1', node: 'daytona-sandbox-1', status: 'Connected', update_now: 4 },
+      { name: 'press-f1', node: 'press-f1', status: 'Connected', update_now: 9 },
+    ],
+  };
+  it('keeps only the open server\'s findings and numbers, and no client sites row', () => {
+    const out = d.serverSecurityFor(p, 'daytona-sandbox-1');
+    expect(out.findings.map((f) => f.name)).toEqual(['b']);
+    expect(out.servers.map((s) => s.name)).toEqual(['sandbox-1']);
+    expect(out.upstream).toBe(null);
+  });
+  it('still counts the findings the hub did not send', () => {
+    expect(d.serverSecurityFor(p, 'daytona-sandbox-1').findings_total).toBe(1 + 3);
+  });
+  it('passes a missing or failed answer through untouched', () => {
+    expect(d.serverSecurityFor(null, 'x')).toBe(null);
+    expect(d.serverSecurityFor({ available: false }, 'x')).toEqual({ available: false });
+  });
+});

@@ -99,16 +99,20 @@
         <div v-if="tree.error" class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           Refresh failed, showing the last data: {{ tree.error.messages?.join(', ') || tree.error.message }}
         </div>
+        <!-- Beside the map (prototype infra-map), Needs attention is a column on the left about the open server -->
+        <div :class="view === 'map' ? 'lg:flex lg:items-start lg:gap-4' : ''">
         <NeedsAttention
-          :nodes="allNodes"
-          :security="security.data?.findings || []"
+          :nodes="attn.nodes"
+          :security="attn.security"
           :checked-at="security.data?.checked_at"
           :skipped="security.data?.skipped || []"
-          :setup="setupChecks"
-          :server-security="secData"
+          :setup="attn.setup"
+          :server-security="attn.serverSecurity"
           :server-security-failed="secFailed"
           :server-security-loading="secLoading"
-          class="mb-4"
+          :server="attn.server"
+          :class="view === 'map' ? 'mb-4 overflow-y-auto lg:mb-0 lg:w-[380px] lg:shrink-0' : 'mb-4'"
+          :style="view === 'map' ? 'max-height: calc(100vh - 190px)' : ''"
           @view="onOpen"
           @client="onOpenClient"
         />
@@ -124,7 +128,8 @@
           @reload="tree.reload()"
         />
         <!-- Map (prototype infra-map, approved 28 Nov): the managed Docker hosts' stacks and shared networks -->
-        <InfraMap v-else ref="infraMap" :nodes="allNodes" />
+        <InfraMap v-else ref="infraMap" class="min-w-0 flex-1" :nodes="allNodes" @server="mapServer = $event" />
+        </div>
       </template>
     </div>
 
@@ -152,7 +157,7 @@ import Header from '../../components/Header.vue';
 import { TAB_STRIP_PANEL_TOP, TAB_STRIP_DIVIDER, tabClass } from '../../components/_shared/tabClasses.js';
 import { topbarCrumbsEl } from '../../components/topbar';
 import { useInfraTree, useGate0Status, useSecurityFindings, useServerSecurity } from './infra-api';
-import { isManaged } from './infra-derive';
+import { isManaged, serverSecurityFor } from './infra-derive';
 import ServerList from './ServerList.vue';
 import InfraMap from './InfraMap.vue';
 import NeedsAttention from './NeedsAttention.vue';
@@ -206,6 +211,7 @@ const view       = ref('list');   // 'list' | 'cards' | 'map'
 const fresh      = ref('just now');
 const serverList = ref(null);
 const infraMap   = ref(null);
+const mapServer  = ref('');       // the server open in the map
 const logHost    = ref('');
 const logUnitKey = ref(null);      // _id (or name) of the unit whose drawer is open
 // Resolved from the live tree so the drawer follows each 15 s poll instead of a snapshot.
@@ -231,15 +237,24 @@ const hasManaged = computed(() => allNodes.value.some(isManaged));
 // Gate-0 checks that failed, shown as a Setup row in Needs attention while managed hosts exist
 const setupChecks = computed(() => (hasManaged.value && gate0.data && !gate0.data.ready
   ? (gate0.data.checks || []).filter((c) => !c.ok) : []));
+// What Needs attention shows: the whole page, or beside the map only the open server (its security rows, its stopped
+// containers and its load); the outside check and setup rows are not about one server and stay in List and Cards
+const attn = computed(() => {
+  if (view.value !== 'map' || !mapServer.value) {
+    return { server: '', nodes: allNodes.value, security: security.data?.findings || [], setup: setupChecks.value, serverSecurity: secData.value };
+  }
+  const node = allNodes.value.find((n) => n.name === mapServer.value);
+  return { server: mapServer.value, nodes: node ? [node] : [], security: [], setup: [], serverSecurity: serverSecurityFor(secData.value, mapServer.value) };
+});
 
 // --- Breadcrumbs ---
 const crumbs = computed(() => [{ label: 'Infrastructure', route: { name: 'Infrastructure' } }]);
 
 // --- Open a server: show it expanded in the list (Needs attention "View", a click in Cards view); while the map is
 // open, a managed Docker host opens in the map instead ---
-async function onOpen(name) {
+async function onOpen(name, unit) {
   if (view.value === 'map' && infraMap.value?.hasHost(name)) {
-    infraMap.value.show(name);
+    infraMap.value.show(name, unit);
     return;
   }
   view.value = 'list';

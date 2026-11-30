@@ -22,7 +22,15 @@ describe('Infrastructure tabs', () => {
     const views = script.match(/const VIEWS = \[([\s\S]*?)\];/)[1];
     expect([...views.matchAll(/\{ id: '(\w+)', label: '(\w+)' \}/g)].map((m) => m[2])).toEqual(['List', 'Cards', 'Map']);
     expect(template).toMatch(/<ServerList\s+v-if="view !== 'map'"/);
-    expect(template).toMatch(/<InfraMap v-else ref="infraMap" :nodes="allNodes" \/>/);
+    expect(template).toMatch(/<InfraMap v-else ref="infraMap" class="min-w-0 flex-1" :nodes="allNodes" @server="mapServer = \$event" \/>/);
+  });
+
+  it('puts Needs attention in a left column about the open server beside the map (prototype infra-map)', () => {
+    expect(template).toContain(`:class="view === 'map' ? 'lg:flex lg:items-start lg:gap-4' : ''"`);
+    expect(template).toContain(':server="attn.server"');
+    expect(template).toContain('lg:w-[380px]');
+    expect(script).toContain('serverSecurityFor(secData.value, mapServer.value)');
+    expect(script).toContain('infraMap.value.show(name, unit)');
   });
 
   it('frames the security monitoring on its own address, only once opened, shown only on its tab', () => {

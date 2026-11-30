@@ -10,14 +10,7 @@
         <h2 id="infra-map-details-title" ref="title" tabindex="-1" class="truncate text-base font-semibold text-gray-900 outline-none">{{ stack.name }}</h2>
         <p class="text-xs text-gray-500">{{ __('{0} · {1} of {2} running', [server, runningCount(stack), stack.containers.length]) }}</p>
       </div>
-      <button
-        type="button"
-        class="flex h-7 w-7 items-center justify-center rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200"
-        :aria-label="__('Close details')"
-        @click="$emit('close')"
-      >
-        <lucide-x class="h-4 w-4" />
-      </button>
+      <Button :aria-label="__('Close details')" @click="$emit('close')"><template #icon><lucide-x class="h-4 w-4" /></template></Button>
     </div>
 
     <div class="flex-1 space-y-5 overflow-auto px-4 py-4 text-sm">
@@ -72,6 +65,7 @@
 
 <script setup>
 import { computed, ref, watch, nextTick } from 'vue';
+import { Button } from 'frappe-ui';
 import { __ } from './i18n';
 import { runningCount, webs, shortImage } from './infra-map';
 

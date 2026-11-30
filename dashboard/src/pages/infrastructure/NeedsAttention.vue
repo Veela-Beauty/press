@@ -1,18 +1,18 @@
 <template>
   <div class="rounded-lg border border-gray-200 p-4">
     <!-- Header -->
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
       <span
         class="inline-block h-[7px] w-[7px] shrink-0 rounded-full"
         :class="state === 'issues' ? 'bg-red-500' : state === 'unsure' ? 'bg-amber-500' : 'bg-green-500'"
       />
       <h2 class="text-sm font-semibold text-gray-900">
-        {{ state === 'issues' ? __('Needs attention') : state === 'unsure' ? __('Not fully checked') : __('All clear') }}
+        {{ heading }}
       </h2>
       <span class="text-xs text-gray-500">{{ summary }}</span>
     </div>
     <!-- No check in the last 3 hours (or it skipped something): say so, never imply clean -->
-    <div v-if="!checkedAt || skipped.length" class="mt-2 text-xs text-gray-500">
+    <div v-if="!server && (!checkedAt || skipped.length)" class="mt-2 text-xs text-gray-500">
       {{ !checkedAt
         ? 'The security check has not run in the last 3 hours, so open ports and logins are not known.'
         : `Not checked this hour: ${skipped.join(', ')}.` }}
@@ -58,16 +58,16 @@
     <!-- Servers (decision D17, prototype press-server-security): Wazuh and deploy findings, one row for the sites behind a security fix, and the servers' own numbers, from the Watch Tower Hub -->
     <div v-if="serverItems.length" class="mt-3 flex flex-col gap-2">
       <div class="text-xs font-semibold text-gray-700">
-        {{ __('Servers') }}
-        <span class="font-normal text-gray-400">{{ __('from the security monitoring and the update watch, read {0}', [serverReadTime]) }}</span>
+        {{ server ? __('Security and updates') : __('Servers') }}
+        <span class="font-normal text-gray-400">{{ server ? __('read {0}', [serverReadTime]) : __('from the security monitoring and the update watch, read {0}', [serverReadTime]) }}</span>
       </div>
       <div v-for="r in shownServerItems" :key="r.key" class="flex items-center gap-2">
         <span class="inline-block h-[7px] w-[7px] shrink-0 rounded-full" :class="sev(r).dot" />
         <span class="w-[62px] shrink-0 rounded-md py-px text-center text-xs font-semibold" :class="sev(r).chip">{{ r.label }}</span>
-        <span class="w-[190px] shrink-0 truncate font-mono text-sm text-gray-900" :title="r.where">{{ r.where }}</span>
+        <span v-if="!server" class="w-[190px] shrink-0 truncate font-mono text-sm text-gray-900" :title="r.where">{{ r.where }}</span>
         <span class="text-sm text-gray-700">{{ r.what }}</span>
         <div class="flex-1" />
-        <Button v-if="r.node && knownNodes.has(r.node)" variant="subtle" @click="$emit('view', r.node)">{{ __('View') }}</Button>
+        <Button v-if="!server && r.node && knownNodes.has(r.node)" variant="subtle" @click="$emit('view', r.node)">{{ __('View') }}</Button>
         <Button v-else-if="r.site" variant="subtle" @click="$emit('client', r.site)">{{ __('Open') }}</Button>
         <Button v-else-if="r.link && $router.hasRoute(r.link.name)" variant="subtle" :route="r.link">{{ __('Open updates') }}</Button>
       </div>
@@ -75,7 +75,7 @@
         {{ showAllServers ? __('Show fewer') : __('Show {0} more', [serverItems.length - 3]) }}
       </button>
       <div v-if="serverMore" class="text-xs text-gray-400">
-        {{ __('{0} more open findings are not shown.', [serverMore]) }}
+        {{ serverMore === 1 ? __('1 more open finding is not shown.') : __('{0} more open findings are not shown.', [serverMore]) }}
         <a :href="FINDINGS_LIST" target="_blank" rel="noopener" class="text-blue-600 hover:underline">{{ __('Open the findings list') }}</a>
       </div>
       <div v-if="setup.length || down.length || over.length || servers.length" class="my-1 h-px bg-gray-200" />
@@ -108,10 +108,18 @@
       >
         <span class="inline-block h-[7px] w-[7px] shrink-0 rounded-full bg-red-500" />
         <span class="w-[62px] shrink-0 rounded-md py-px text-center text-xs font-semibold bg-red-50 text-red-700">Down</span>
-        <span class="w-[190px] shrink-0 truncate font-mono text-sm text-gray-900" :title="d.unit">{{ d.unit }}</span>
-        <span class="text-sm text-gray-700">on {{ d.server }}, {{ stateLabel(d.state) }}</span>
-        <div class="flex-1" />
-        <Button variant="subtle" @click="$emit('view', d.server)">View</Button>
+        <template v-if="!server">
+          <span class="w-[190px] shrink-0 truncate font-mono text-sm text-gray-900" :title="d.unit">{{ d.unit }}</span>
+          <span class="text-sm text-gray-700">on {{ d.server }}, {{ stateLabel(d.state) }}</span>
+          <div class="flex-1" />
+        </template>
+        <!-- beside the map the column is narrow: the container's name, its state under it -->
+        <div v-else class="min-w-0 flex-1">
+          <div class="truncate font-mono text-sm text-gray-900" :title="d.unit">{{ d.unit }}</div>
+          <div class="text-xs text-gray-500">{{ stateLabel(d.state) }}</div>
+        </div>
+        <!-- beside the map, a stopped container is shown in its stack -->
+        <Button variant="subtle" @click="$emit('view', d.server, d.unit)">{{ server ? __('Show') : 'View' }}</Button>
       </div>
 
       <!-- Overloaded-host rows -->
@@ -122,10 +130,10 @@
       >
         <span class="inline-block h-[7px] w-[7px] shrink-0 rounded-full bg-amber-500" />
         <span class="w-[62px] shrink-0 rounded-md py-px text-center text-xs font-semibold bg-amber-50 text-amber-700">Load</span>
-        <span class="w-[190px] shrink-0 truncate font-mono text-sm text-gray-900" :title="o.name">{{ o.name }}</span>
+        <span v-if="!server" class="w-[190px] shrink-0 truncate font-mono text-sm text-gray-900" :title="o.name">{{ o.name }}</span>
         <span class="text-sm text-gray-700">{{ loadState(o)?.which }} {{ loadState(o)?.val }}% used</span>
         <div class="flex-1" />
-        <Button variant="subtle" @click="$emit('view', o.name)">View</Button>
+        <Button v-if="!server" variant="subtle" @click="$emit('view', o.name)">View</Button>
       </div>
 
       <!-- Unreachable Press-server rows -->
@@ -169,6 +177,8 @@ const props = defineProps({
   serverSecurity: { type: Object, default: null },
   serverSecurityFailed: { type: Boolean, default: false },
   serverSecurityLoading: { type: Boolean, default: false },
+  // Set beside the map (prototype infra-map): the column is about this one server, so no server column or page-wide notes
+  server: { type: String, default: '' },
 });
 defineEmits(['view', 'client']);
 
@@ -190,6 +200,10 @@ const knownNodes = computed(() => new Set(props.nodes.map((n) => n.name)));
 const hasIssues = computed(() => triage.value + props.security.length + props.setup.length + serverItems.value.length > 0);
 // 'unsure' = nothing known is wrong but server security is not fully known: amber, never the green All clear
 const state = computed(() => headingState(hasIssues.value, serverNote.value));
+const heading = computed(() => {
+  const base = state.value === 'issues' ? __('Needs attention') : state.value === 'unsure' ? __('Not fully checked') : __('All clear');
+  return props.server ? __('{0} on {1}', [base, props.server]) : base;
+});
 const showAllSecurity = ref(false);
 const shownSecurity = computed(() => (showAllSecurity.value ? props.security : props.security.slice(0, 3)));
 const setupOpen = ref(false);

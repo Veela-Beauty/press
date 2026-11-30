@@ -3,30 +3,29 @@
        what each runs and which networks they share. Read only; the containers' controls stay in the List view. -->
   <div class="relative flex flex-col overflow-hidden rounded-lg border border-gray-200" style="height: calc(100vh - 190px); min-height: 480px">
     <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 px-3 py-2">
-      <button
+      <!-- the portal's own Button (size sm), so this row matches every other toolbar -->
+      <Button
         v-for="h in hosts"
         :key="h.name"
-        type="button"
-        class="flex h-7 items-center gap-2 rounded-md border px-2.5 text-sm"
-        :class="h.name === host?.name ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 text-gray-800 hover:bg-gray-50'"
+        :variant="h.name === host?.name ? 'solid' : 'subtle'"
         :aria-pressed="h.name === host?.name"
         @click="show(h.name)"
       >
         {{ h.name }}
-        <span class="text-xs" :class="h.name === host?.name ? 'text-gray-300' : 'text-gray-500'">{{ stacksOf(h).filter((s) => !s.loose).length }}</span>
-      </button>
+        <span class="ml-1.5 opacity-70">{{ stacksOf(h).filter((s) => !s.loose).length }}</span>
+      </Button>
       <div class="mx-1 h-5 w-px bg-gray-200" />
-      <button type="button" :class="TOOL" :aria-label="__('Zoom out')" @click="zoomBy(1 / 1.2)"><lucide-minus class="h-3.5 w-3.5" /></button>
-      <span class="w-10 text-center text-xs tabular-nums text-gray-600">{{ Math.round(zoom * 100) }}%</span>
-      <button type="button" :class="TOOL" :aria-label="__('Zoom in')" @click="zoomBy(1.2)"><lucide-plus class="h-3.5 w-3.5" /></button>
-      <button type="button" :class="TOOL" @click="fit()">{{ __('Fit') }}</button>
+      <Button :aria-label="__('Zoom out')" @click="zoomBy(1 / 1.2)"><template #icon><lucide-minus class="h-4 w-4" /></template></Button>
+      <span class="w-10 text-center text-base tabular-nums text-gray-600">{{ Math.round(zoom * 100) }}%</span>
+      <Button :aria-label="__('Zoom in')" @click="zoomBy(1.2)"><template #icon><lucide-plus class="h-4 w-4" /></template></Button>
+      <Button @click="fit()">{{ __('Fit') }}</Button>
       <div class="mx-1 h-5 w-px bg-gray-200" />
-      <button type="button" :class="TOOL" @click="setAll(true)">{{ __('Expand all') }}</button>
-      <button type="button" :class="TOOL" @click="setAll(false)">{{ __('Collapse all') }}</button>
-      <button type="button" :class="TOOL" @click="resetLayout">{{ __('Reset layout') }}</button>
-      <label class="ml-1 flex h-7 w-72 items-center gap-2 rounded-md bg-gray-100 px-2 text-sm">
-        <lucide-search class="h-3.5 w-3.5 shrink-0 text-gray-500" />
-        <input v-model="query" type="search" class="w-full border-0 bg-transparent p-0 text-sm focus:ring-0" :aria-label="__('Find a container, image or address')" :placeholder="__('Find a container, image or address')" />
+      <Button @click="setAll(true)">{{ __('Expand all') }}</Button>
+      <Button @click="setAll(false)">{{ __('Collapse all') }}</Button>
+      <Button @click="resetLayout">{{ __('Reset layout') }}</Button>
+      <label class="ml-1 flex h-7 w-72 items-center gap-2 rounded bg-gray-100 px-2 text-base">
+        <lucide-search class="h-4 w-4 shrink-0 text-gray-500" />
+        <input v-model="query" type="search" class="w-full border-0 bg-transparent p-0 text-base focus:ring-0" :aria-label="__('Find a container, image or address')" :placeholder="__('Find a container, image or address')" />
       </label>
       <span v-if="q" class="text-xs text-gray-500">{{ found }}</span>
       <div class="ml-auto flex items-center gap-3 text-xs text-gray-500">
@@ -116,7 +115,7 @@
           </div>
           <div :style="{ height: `${BOX.pad}px` }" />
           <ul v-if="b.open" class="border-t border-gray-100" :style="{ paddingTop: `${BOX.pad}px` }">
-            <li v-for="c in b.s.containers" :key="c.id" class="px-3 text-xs" :class="rowHit(c, q) ? 'bg-blue-50' : ''" :title="[c.image, ...c.published, ...c.web].join('  ')">
+            <li v-for="c in b.s.containers" :key="c.id" class="px-3 text-xs" :class="rowHit(c, q) || c.name === focusUnit ? 'bg-blue-50' : ''" :title="[c.image, ...c.published, ...c.web].join('  ')">
               <div class="flex items-center gap-2" :style="{ height: `${BOX.row}px` }">
                 <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="c.running ? 'bg-green-600' : 'bg-gray-400'" />
                 <span class="truncate text-gray-900">{{ c.name }}</span>
@@ -137,6 +136,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { Button } from 'frappe-ui';
 import { __ } from './i18n';
 import {
   BOX, BOX_W, NODE_W, NODE_H, mapHosts, stacksOf, sharedNetworks, stackState, runningCount, webs, shortImage, netLabel,
@@ -145,8 +145,8 @@ import {
 import InfraMapDetails from './InfraMapDetails.vue';
 
 const props = defineProps({ nodes: { type: Array, default: () => [] } });
+const emit = defineEmits(['server']);
 
-const TOOL = 'flex h-7 min-w-[28px] items-center justify-center rounded-md bg-gray-100 px-2.5 text-sm text-gray-800 hover:bg-gray-200';
 const DOT = { ok: 'bg-green-600', part: 'bg-amber-600', off: 'bg-gray-400' };
 const STORE = 'infra-map-';
 
@@ -192,18 +192,22 @@ const query = ref('');
 const q = computed(() => query.value.trim().toLowerCase());
 const sel = ref(null);
 const net = ref(null);
+// A stopped container picked in Needs attention: its stack opens and lights up, the others fade (Esc clears)
+const focus = ref(null);
+const focusUnit = ref(null);
 
-const isOpen = (s) => openSet().has(s.name) || (!!q.value && matches(s, q.value));
+const isOpen = (s) => openSet().has(s.name) || (!!q.value && matches(s, q.value)) || focus.value === s.name;
 const lay = computed(() => layout(stacks.value, nets.value, isOpen));
 const posOf = (name) => positions()[name] || lay.value.auto[name];
 const lines = computed(() => edges(nets.value, lay.value.nodes, posOf));
-const dimmed = (name) => !!q.value && !matches(stacks.value.find((s) => s.name === name), q.value);
+const dimmed = (name) => (!!q.value && !matches(stacks.value.find((s) => s.name === name), q.value))
+  || (!!focus.value && focus.value !== name);
 const hotLine = (e) => net.value === e.net || sel.value === e.stack;
 const boxes = computed(() => stacks.value.map((s) => {
   const [x, y] = posOf(s.name);
   return {
     s, x, y, open: isOpen(s), state: stackState(s), running: runningCount(s), webs: webs(s).length, place: placeLine(s),
-    hit: !!q.value && matches(s, q.value), dim: dimmed(s.name),
+    hit: (!!q.value && matches(s, q.value)) || focus.value === s.name, dim: dimmed(s.name),
   };
 }));
 const found = computed(() => {
@@ -231,10 +235,12 @@ function onWheel(e) {
   const r = wrap.value.getBoundingClientRect();
   zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top);
 }
-function fit() {
+// Fit everything, or only the named stacks' boxes
+function fit(names) {
+  const only = Array.isArray(names) ? new Set(names) : null;
   const rects = [
-    ...boxes.value.map((b) => [b.x, b.y, b.x + BOX_W, b.y + boxHeight(b.s, b.open)]),
-    ...Object.values(lay.value.nodes).map(([x, y]) => [x, y, x + NODE_W, y + NODE_H]),
+    ...boxes.value.filter((b) => !only || only.has(b.s.name)).map((b) => [b.x, b.y, b.x + BOX_W, b.y + boxHeight(b.s, b.open)]),
+    ...(only ? [] : Object.values(lay.value.nodes).map(([x, y]) => [x, y, x + NODE_W, y + NODE_H])),
   ];
   if (!rects.length || !wrap.value?.clientWidth || !wrap.value.clientHeight) return;
   const x0 = Math.min(...rects.map((r) => r[0]));
@@ -304,19 +310,34 @@ async function closeDetails() {
   await nextTick();
   wrap.value?.querySelector(`[data-name="${CSS.escape(name || '')}"]`)?.focus();
 }
-const onKey = (e) => { if (e.key === 'Escape' && sel.value) closeDetails(); };
+function clearFocus() {
+  focus.value = null;
+  focusUnit.value = null;
+}
+const onKey = (e) => {
+  if (e.key !== 'Escape') return;
+  if (sel.value) closeDetails();
+  else if (focus.value) clearFocus();
+};
 
-// Open one server (a chip, or Needs attention "View" while the map is open)
-async function show(name) {
+// Open one server (a chip, or Needs attention beside the map); with a container, light up its stack. The same
+// container again turns the light off.
+async function show(name, unit) {
   if (!hosts.value.some((h) => h.name === name)) return false;
+  const again = !!unit && server.value === name && focusUnit.value === unit;
   server.value = name;
   sel.value = null;
   net.value = null;
+  const stack = unit && !again ? stacks.value.find((s) => s.containers.some((c) => c.name === unit)) : null;
+  focus.value = stack ? stack.name : null;
+  focusUnit.value = stack ? unit : null;
   await nextTick();
-  fit();
+  fit(stack ? [stack.name] : undefined);
   return true;
 }
 defineExpose({ show, hasHost: (name) => hosts.value.some((h) => h.name === name) });
+
+watch(() => host.value?.name, (name) => emit('server', name || ''), { immediate: true });
 
 // Fit once the first server has data (the tree loads after the page)
 watch(() => host.value?.name && stacks.value.length > 0, async (ready, was) => {
