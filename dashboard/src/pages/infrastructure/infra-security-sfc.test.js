@@ -29,8 +29,21 @@ describe('server security wiring', () => {
   it('the page loads the hub read and passes it down', () => {
     const src = read('pages/infrastructure/InfraDashboard.vue');
     expect(src).toContain('useServerSecurity()');
-    expect(src).toContain(':server-security="serverSecurity.data"');
+    expect(src).toContain(':server-security="secData"');
     expect(src).toContain("name: 'Watch Tower Client'");
+  });
+  it('a failed or unsettled hub read never shows the last answer or the green All clear', () => {
+    const page = read('pages/infrastructure/InfraDashboard.vue');
+    expect(page).toContain('secFailed.value ? null : serverSecurity.data');
+    expect(page).toContain(':server-security-loading="secLoading"');
+    expect(page).not.toContain(':server-security="serverSecurity.data"');
+    const na = read('pages/infrastructure/NeedsAttention.vue');
+    expect(na).toContain('serverSecurityLoading: { type: Boolean');
+    expect(na).toContain('props.serverSecurityLoading');
+    for (const text of ["__('Needs attention')", "__('All clear')", "__('Nothing needs attention.')", "__('Security checked from outside {0}.'"]) expect(na).toContain(text);
+  });
+  it('the cards line is amber where a task is waiting', () => {
+    expect(read('pages/infrastructure/ServerList.vue')).toContain("cellsOf(node).update > 0 ? 'font-semibold text-amber-700'");
   });
   it('the rows under a server span the added columns, so their background reaches the right edge', () => {
     expect(read('pages/infrastructure/ServerChildRows.vue')).toContain('extra: { type: Number');

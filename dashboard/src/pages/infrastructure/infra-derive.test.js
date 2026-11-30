@@ -216,3 +216,36 @@ describe('headingState', () => {
   });
   it('is clear only with no issue and no note', () => expect(d.headingState(false, '')).toBe('clear'));
 });
+
+// --- Review fixes: loading, a stale server, never green on unknown ---
+describe('stale servers', () => {
+  const stale = { ...hub().servers[0], stale: true };
+  it('shows n/a numbers and an amber Not read lately for a stale server', () => {
+    expect(d.securityCells(stale)).toEqual({ update: null, reboot: null, wazuh: { text: 'Not read lately', dot: 'warn' } });
+  });
+  it('keeps the red Silent state of a silent server, with the numbers n/a', () => {
+    expect(d.securityCells({ ...hub().servers[2], stale: true })).toEqual({ update: null, reboot: null, wazuh: { text: 'Silent', dot: 'down' } });
+  });
+  it('writes only the Wazuh state on a card for a stale server', () => {
+    expect(d.securityLine(d.securityCells(stale))).toBe('Wazuh Not read lately');
+  });
+  it('gives no Update or Reboot row for a stale server, but keeps its Silent row', () => {
+    const p = hub({ servers: [stale, { ...hub().servers[2], stale: true }] });
+    expect(d.serverAttention(p).map((r) => r.key)).toEqual(['Silent|press-f1']);
+  });
+  it('says server security is not fully known when any server is stale', () => {
+    expect(d.securityNote(hub({ servers: [stale, hub().servers[1]] }))).toBe('Server security is not fully known');
+    expect(d.headingState(false, d.securityNote(hub({ servers: [stale] })))).toBe('unsure');
+  });
+});
+describe('securityNote while loading', () => {
+  it('says it is checking while the first read has not settled, so the heading is never green', () => {
+    const note = d.securityNote(null, false, true);
+    expect(note).toBe('Checking server security');
+    expect(d.headingState(false, note)).toBe('unsure');
+  });
+  it('a failure wins over loading, and an answer wins over loading', () => {
+    expect(d.securityNote(null, true, true)).toBe('Server security is not shown: the Watch Tower Hub could not be read.');
+    expect(d.securityNote(hub(), false, true)).toBe('');
+  });
+});

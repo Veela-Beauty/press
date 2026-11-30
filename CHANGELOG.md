@@ -17,6 +17,7 @@ This file documents changes (current commit level since, no tagged releases yet)
   When the hub is not read, or Wazuh was not read for an hour, the box turns amber, reads Not fully checked and
   never shows the green All clear on missing data.
 - `dashboard/src/pages/infrastructure/i18n.js`: a `__()` for the Infrastructure page (the dashboard had none).
+- Review fixes: the box says Checking server security (amber) until the first hub read settles, a failed read drops the last answer (every column n/a), a server the hub marks stale shows n/a and Not read lately and gives no Update or Reboot row, the heading and summary strings use `__()`, and the cards line is amber where a task waits.
 
 ---
 

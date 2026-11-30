@@ -91,6 +91,8 @@ const WAZUH = {
   Silent: () => ({ text: __('Silent'), dot: 'down' }),
   New: () => ({ text: __('Waiting'), dot: 'unk' }),
 };
+// A server whose own read is old, never happened or ended in an error (the hub's `stale` flag): its numbers are not known
+const NOT_READ = () => ({ text: __('Not read lately'), dot: 'warn' });
 const NO_NUMBERS = { update: null, reboot: null };
 
 export const securityReady = (p) => !!p && p.available === true;
@@ -110,6 +112,7 @@ export function securityCells(row, ready = true) {
   if (!row) return { ...NO_NUMBERS, wazuh: { text: __('No agent'), dot: 'unk' } };
   const wazuh = (WAZUH[row.status] || WAZUH.New)();
   if (row.status === 'New') return { ...NO_NUMBERS, wazuh };
+  if (row.stale) return { ...NO_NUMBERS, wazuh: row.status === 'Silent' ? wazuh : NOT_READ() };
   return { update: count(row.update_now), reboot: count(row.reboot_clears), wazuh };
 }
 
@@ -132,10 +135,11 @@ export function serverAttention(p) {
     if (s.status === 'Silent') {
       rows.push({ ...base, severity: 'Silent', label: __('Silent'), rank: 0, size: 0, what: __('Wazuh has not heard from this server for 30 minutes') });
     }
-    if (s.status !== 'New' && update > 0) {
+    const known = s.status !== 'New' && !s.stale;
+    if (known && update > 0) {
       rows.push({ ...base, severity: 'Update', label: __('Update'), rank: 1, size: update, what: __('{0} critical or high flaws a plain update fixes', [formatCount(update)]) });
     }
-    if (s.status !== 'New' && reboot > 0) {
+    if (known && reboot > 0) {
       const what = s.running_kernel
         ? __('A reboot clears {0} flaws (running kernel {1})', [formatCount(reboot), s.running_kernel])
         : __('A reboot clears {0} flaws', [formatCount(reboot)]);
@@ -171,9 +175,9 @@ export function upstreamRow(p) {
 }
 
 // One line above the groups when server security is not fully known: never imply clean
-export function securityNote(p, failed = false) {
+export function securityNote(p, failed = false, loading = false) {
   if (failed || (p && p.available === false)) return __('Server security is not shown: the Watch Tower Hub could not be read.');
-  if (!p) return '';
+  if (!p) return loading ? __('Checking server security') : '';
   if (!(p.servers || []).length) return __('No server is read by Wazuh yet, so server security is not known.');
   if (p.reader_stale) {
     const last = (p.servers || []).map((s) => s.last_read_at).filter(Boolean).sort().pop();
@@ -181,6 +185,7 @@ export function securityNote(p, failed = false) {
       ? __('Wazuh was last read {0}, so server findings may be missing.', [last.slice(0, 16)])
       : __('Wazuh has not been read yet, so server findings may be missing.');
   }
+  if ((p.servers || []).some((s) => s.stale)) return __('Server security is not fully known');
   return '';
 }
 

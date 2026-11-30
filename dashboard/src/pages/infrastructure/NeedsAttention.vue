@@ -7,7 +7,7 @@
         :class="state === 'issues' ? 'bg-red-500' : state === 'unsure' ? 'bg-amber-500' : 'bg-green-500'"
       />
       <h2 class="text-sm font-semibold text-gray-900">
-        {{ state === 'issues' ? 'Needs attention' : state === 'unsure' ? __('Not fully checked') : 'All clear' }}
+        {{ state === 'issues' ? __('Needs attention') : state === 'unsure' ? __('Not fully checked') : __('All clear') }}
       </h2>
       <span class="text-xs text-gray-500">{{ summary }}</span>
     </div>
@@ -168,6 +168,7 @@ const props = defineProps({
   // The hub's get_server_security answer (null while loading or when it failed) and whether the read failed
   serverSecurity: { type: Object, default: null },
   serverSecurityFailed: { type: Boolean, default: false },
+  serverSecurityLoading: { type: Boolean, default: false },
 });
 defineEmits(['view', 'client']);
 
@@ -179,7 +180,7 @@ const triage  = computed(() => down.value.length + over.value.length + servers.v
 const serverItems = computed(() => [...findingRows(props.serverSecurity), ...upstreamRow(props.serverSecurity), ...serverAttention(props.serverSecurity)]);
 const showAllServers = ref(false);
 const shownServerItems = computed(() => (showAllServers.value ? serverItems.value : serverItems.value.slice(0, 3)));
-const serverNote = computed(() => securityNote(props.serverSecurity, props.serverSecurityFailed));
+const serverNote = computed(() => securityNote(props.serverSecurity, props.serverSecurityFailed, props.serverSecurityLoading));
 const serverReadTime = computed(() => (props.serverSecurity?.as_of || '').slice(11, 16));
 const serverMore = computed(() => Math.max(0, (props.serverSecurity?.findings_total || 0) - (props.serverSecurity?.findings?.length || 0)));
 // Watch Tower's own lists hold site findings only, so the findings the page was not sent are reached in the hub desk (same site)
@@ -218,14 +219,16 @@ const checkedTime = computed(() => {
 const summary = computed(() => {
   if (state.value === 'unsure') return __('Nothing else is wrong, but server security is not known.');
   if (!hasIssues.value) {
-    return `Nothing needs attention.${props.checkedAt ? ` Security checked from outside ${checkedTime.value}.` : ''}`;
+    return props.checkedAt
+      ? `${__('Nothing needs attention.')} ${__('Security checked from outside {0}.', [checkedTime.value])}`
+      : __('Nothing needs attention.');
   }
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   return [
-    [props.security.length, 'security risk', 'security risks'], [props.setup.length, 'setup step', 'setup steps'],
+    [props.security.length, __('security risk'), __('security risks')], [props.setup.length, __('setup step'), __('setup steps')],
     [serverItems.value.length, __('server issue'), __('server issues')],
-    [down.value.length, 'down', 'down'],
-    [servers.value.length, 'unreachable', 'unreachable'], [over.value.length, 'overloaded', 'overloaded'],
+    [down.value.length, __('down'), __('down')],
+    [servers.value.length, __('unreachable'), __('unreachable')], [over.value.length, __('overloaded'), __('overloaded')],
   ].filter(([n]) => n).map(([n, one, many]) => plural(n, one, many)).join(', ');
 });
 

@@ -97,8 +97,9 @@
           :checked-at="security.data?.checked_at"
           :skipped="security.data?.skipped || []"
           :setup="setupChecks"
-          :server-security="serverSecurity.data"
-          :server-security-failed="!!serverSecurity.error"
+          :server-security="secData"
+          :server-security-failed="secFailed"
+          :server-security-loading="secLoading"
           class="mb-4"
           @view="onOpen"
           @client="onOpenClient"
@@ -106,7 +107,7 @@
         <ServerList
           ref="serverList"
           :nodes="allNodes"
-          :server-security="serverSecurity.data"
+          :server-security="secData"
           :view="view"
           @open="onOpen"
           @add="onAdd"
@@ -166,6 +167,10 @@ const tree = useInfraTree();
 const security = useSecurityFindings();
 const serverSecurity = useServerSecurity();
 const gate0 = useGate0Status();
+// A failed read must not leave the last answer on screen as current, and an unsettled first read is not "clear"
+const secFailed  = computed(() => !!serverSecurity.error);
+const secData    = computed(() => (secFailed.value ? null : serverSecurity.data || null));
+const secLoading = computed(() => !secFailed.value && !serverSecurity.data);
 
 // --- UI state ---
 const view       = ref('list');   // 'list' | 'cards'

@@ -142,7 +142,12 @@
             <div class="flex items-center justify-between text-xs text-gray-500"><span>Mem</span><MeterBar v-if="memPct(node) != null" :value="memPct(node)" /><span v-else class="text-gray-400" :title="HOST_STATS_NOTE">n/a</span></div>
             <div class="flex items-center justify-between text-xs text-gray-500"><span>Disk</span><MeterBar v-if="diskPct(node) != null" :value="diskPct(node)" /><span v-else class="text-gray-400" :title="HOST_STATS_NOTE">n/a</span></div>
           </div>
-          <div class="mt-2 text-xs text-gray-500">{{ securityLine(cellsOf(node)) }}</div>
+          <div v-if="cellsOf(node).update == null" class="mt-2 text-xs text-gray-500">{{ securityLine(cellsOf(node)) }}</div>
+          <div v-else class="mt-2 text-xs text-gray-500">
+            <span :class="cellsOf(node).update > 0 ? 'font-semibold text-amber-700' : ''">{{ __('Update now') }} {{ formatCount(cellsOf(node).update) }}</span>
+            &middot; <span :class="cellsOf(node).reboot > 0 ? 'font-semibold text-amber-700' : ''">{{ __('Reboot') }} {{ formatCount(cellsOf(node).reboot) }}</span>
+            &middot; {{ __('Wazuh') }} {{ cellsOf(node).wazuh.text }}
+          </div>
           <div class="mt-3 border-t border-gray-100 pt-2">
             <span class="flex items-center gap-1.5">
               <span class="inline-block h-[7px] w-[7px] shrink-0 rounded-full" :class="dotClass(statusInfo(node).dot)" />
