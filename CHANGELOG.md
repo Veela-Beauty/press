@@ -4,6 +4,15 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: The Wazuh tab on the Infrastructure page (0.7.98)
+
+### Added
+- A third tab, Wazuh, next to Inventory (owner, 30 Nov: "make Wazuh a new tab like the other"): our security
+  monitoring (kestrel-41.mvpstorm.com, in the AutoDeploy look) inside the page, loaded on first open and then kept,
+  with its own sign-in once. Wazuh's brand front on 117 lets only AutoDeploy frame it (sanadeoi-infra PR #23).
+  "Open full screen" now opens whichever tab is shown, and `?tab=wazuh` opens it from a link. Test:
+  `infra-tabs.test.js` (4).
+
 ## 30-11-2026: Server security on the Infrastructure page (0.7.97)
 
 ### Added

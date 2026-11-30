@@ -5,7 +5,8 @@
       <!-- One row: the tabs on the left, the open tab's actions on the right (owner 27 Nov: no empty band, no second
            row). On a phone the page title stays in this row, so the tabs get their own row under it.
            Servers = this page; Inventory = our NetBox (servers, clients, sites, handbooks) inside the page, signed
-           in through AutoDeploy. Staff only, like the page. -->
+           in through AutoDeploy; Wazuh = our security monitoring inside the page (its own sign-in, once). Staff only,
+           like the page. -->
       <Header>
         <Breadcrumbs :items="crumbs" />
         <!-- the first tab's text lines up with the page's left edge once the trail has moved to the top bar -->
@@ -43,7 +44,7 @@
           </div>
           <a
             v-else
-            :href="INVENTORY_URL"
+            :href="FRAME_URL[tab]"
             target="_blank"
             rel="noopener"
             class="whitespace-nowrap px-2 text-sm text-gray-500 hover:text-gray-900"
@@ -68,6 +69,14 @@
       v-show="tab === 'inventory'"
       :src="INVENTORY_URL"
       title="Inventory"
+      class="w-full flex-1 border-0"
+    />
+    <!-- Wazuh: loaded on first open, then kept; 117's brand front lets only AutoDeploy frame it -->
+    <iframe
+      v-if="wazuhOpened"
+      v-show="tab === 'wazuh'"
+      :src="WAZUH_URL"
+      title="Wazuh"
       class="w-full flex-1 border-0"
     />
 
@@ -150,14 +159,26 @@ import AddHostWizard from './AddHostWizard.vue';
 // Accurate Systems Infrastructure (NetBox on press-ctrl): sanadeoi-infra/press-ctrl/netbox. ?sso=autodeploy signs in
 // through AutoDeploy with no login screen; NetBox lets only this page frame it (frame-ancestors in its nginx).
 const INVENTORY_URL = 'https://netbox.mvpstorm.com/?sso=autodeploy';
-const TABS = [{ id: 'servers', label: 'Servers' }, { id: 'inventory', label: 'Inventory' }];
+// Wazuh, our security monitoring (sanadeoi-infra/wazuh on 117) in the AutoDeploy look; its own sign-in; its brand front
+// lets only this page frame it (frame-ancestors, 30 Nov).
+const WAZUH_URL = 'https://kestrel-41.mvpstorm.com/';
+const TABS = [
+  { id: 'servers', label: 'Servers' },
+  { id: 'inventory', label: 'Inventory' },
+  { id: 'wazuh', label: 'Wazuh' },
+];
+const FRAME_URL = { inventory: INVENTORY_URL, wazuh: WAZUH_URL };
 
 // --- Tab, kept in the address (?tab=inventory) so a link or a reload opens the same tab ---
 const route = useRoute();
 const router = useRouter();
-const tab = computed(() => (route.query.tab === 'inventory' ? 'inventory' : 'servers'));
+const tab = computed(() => (FRAME_URL[route.query.tab] ? route.query.tab : 'servers'));
 const inventoryOpened = ref(tab.value === 'inventory');
-watch(tab, (t) => { if (t === 'inventory') inventoryOpened.value = true; });
+const wazuhOpened = ref(tab.value === 'wazuh');
+watch(tab, (t) => {
+  if (t === 'inventory') inventoryOpened.value = true;
+  if (t === 'wazuh') wazuhOpened.value = true;
+});
 function setTab(id) {
   router.replace({ query: { ...route.query, tab: id === 'servers' ? undefined : id } });
 }
