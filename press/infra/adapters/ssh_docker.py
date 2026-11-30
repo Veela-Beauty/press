@@ -24,6 +24,70 @@ _HOST_STATS_CMD = (
 )
 
 
+# Labels the infrastructure map keeps (the same four kinds as sanadeoi-infra's collect.py); every other label is
+# dropped, because a Traefik basic-auth label holds a password hash.
+_MAP_LABEL = re.compile(
+	r"\A(com\.docker\.compose\.(project|depends_on|project\.working_dir)|traefik\.http\.routers\.[^.]+\.rule)\Z"
+)
+# Host(`a`) and Traefik v2's Host(`a`, `b`), never a negated !Host(...); only plain host names become links
+_HOST_RULE = re.compile(r"(?<!!)Host\(([^)]*)\)")
+_HOST_NAME = re.compile(r"\A[A-Za-z0-9*][A-Za-z0-9*.-]*\Z")
+
+
+def _runs(nums) -> list:
+	"""Consecutive numbers as (first, last) pairs: Docker lists each port of a published range on its own, so a
+	10000-20000/udp range would otherwise be 10,001 entries in every poll."""
+	out = []
+	for n in sorted(nums):
+		if out and n == out[-1][1] + 1:
+			out[-1][1] = n
+		else:
+			out.append([n, n])
+	return out
+
+
+def _span(a: int, b: int) -> str:
+	return str(a) if a == b else f"{a}-{b}"
+
+
+def map_fields(c: dict) -> dict:
+	"""What the Infrastructure map shows for one entry of GET /containers/json: its stack, the services it depends on,
+	its folder, networks, published and inside-only ports (runs joined) and web addresses. Pure + unit-tested."""
+	labels = {k: v for k, v in (c.get("Labels") or {}).items() if _MAP_LABEL.match(k)}
+	published, inside = {}, {}
+	for p in c.get("Ports") or []:
+		private = p.get("PrivatePort")
+		if not private:
+			continue
+		proto = p.get("Type") or "tcp"
+		if p.get("PublicPort"):
+			ip = p.get("IP") or "0.0.0.0"
+			key = ("0.0.0.0" if ip == "::" else ip, proto, p["PublicPort"] - private)
+			published.setdefault(key, set()).add(private)
+		else:
+			inside.setdefault(proto, set()).add(private)
+	hosts = {
+		h.strip().strip("`")
+		for k, v in labels.items()
+		if k.startswith("traefik.")
+		for args in _HOST_RULE.findall(v)
+		for h in args.split(",")
+	}
+	return {
+		"stack": labels.get("com.docker.compose.project", ""),
+		"folder": labels.get("com.docker.compose.project.working_dir", ""),
+		"needs": [d.split(":")[0] for d in labels.get("com.docker.compose.depends_on", "").split(",") if d],
+		"networks": sorted(((c.get("NetworkSettings") or {}).get("Networks") or {}).keys()),
+		"published": sorted(
+			f"{ip}:{_span(a + off, b + off)}->{_span(a, b)}/{proto}"
+			for (ip, proto, off), ports in published.items()
+			for a, b in _runs(ports)
+		),
+		"inside": sorted(f"{_span(a, b)}/{proto}" for proto, ports in inside.items() for a, b in _runs(ports)),
+		"web": sorted(h for h in hosts if _HOST_NAME.match(h)),
+	}
+
+
 def _int_after(out: str, key: str):
 	try:
 		return int(out.split(key, 1)[1].split()[0])
@@ -80,10 +144,12 @@ class SshDockerAdapter(Adapter):
 		units = []
 		for c in containers:
 			name = (c.get("Names") or ["/?"])[0].lstrip("/")
+			fields = map_fields(c)
 			units.append({
 				"name": name, "kind": "container", "sub": c.get("Image", "-"),
 				"state": self._container_state(c), "uptime": c.get("Status", "-"),
-				"restarts": 0, "ports": "-", "health": "-", "pid": "-", "_id": c.get("Id"),
+				"restarts": 0, "ports": ", ".join(fields["published"]) or "-", "health": "-", "pid": "-", "_id": c.get("Id"),
+				**fields,
 			})
 		return {"units": units, "metrics": self._host_metrics(host)}
 

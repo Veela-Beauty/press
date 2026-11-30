@@ -4,6 +4,24 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: The Map view on the Infrastructure page (0.7.103)
+
+### Added
+- Infrastructure, Servers: a third view, Map, next to List and Cards (owner, 30 Nov: "build it"; prototype
+  `docs/prototypes/infra-map`, approved 28 Nov). One managed Docker host at a time: its stacks as boxes with their
+  running count, web addresses and folder; open a box for its containers and what each needs; lines to the networks
+  stacks share; search by container, image, web address or port; drag a box, drag the background, Ctrl + scroll to zoom
+  (a plain scroll still scrolls the page),
+  Fit, Expand all, Collapse all, Reset layout (positions kept per server in the browser); a stack's name opens its
+  details (where it is, web addresses, networks, containers with their ports; Esc closes). Read only. Needs attention
+  stays the one list above it; its View opens a managed host in the map while the map is open.
+- The managed Docker host read keeps the compose project, service, depends_on, folder, networks, published and
+  inside-only ports and Traefik web hosts from the `/containers/json` answer it already had (no new proxy path); every
+  other label is dropped (a Traefik basic-auth label holds a password hash). Port runs are joined (a 10000-20000/udp
+  range is one line, not 10,001) and only plain host names become web links. The container drawer's Ports line now
+  shows the published ports. vitest `src/pages/infrastructure`: 6 files, 102 tests pass (10 in `infra-map.test.js`);
+  `map_fields` checked against the real adapter file with a stub Frappe (bench tests in `test_managed_backend.py`).
+
 ## 30-11-2026: Analytics tabs in the portal's tab style (0.7.102)
 
 ### Changed
