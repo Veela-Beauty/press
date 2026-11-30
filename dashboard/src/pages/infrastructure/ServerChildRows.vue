@@ -4,11 +4,11 @@
   <template v-if="isManaged(node)">
     <tr v-if="node.health === 'unknown'" class="bg-gray-50/60">
       <td />
-      <td colspan="6" class="py-2 pl-8 pr-3 text-xs text-amber-700">This host is unreachable: check the SSH cert / socket-proxy.</td>
+      <td :colspan="6 + extra" class="py-2 pl-8 pr-3 text-xs text-amber-700">This host is unreachable: check the SSH cert / socket-proxy.</td>
     </tr>
     <tr v-if="node.server_type === 'plain'" class="bg-gray-50/60">
       <td />
-      <td colspan="6" class="py-2 pl-8 pr-3 text-xs text-gray-500">Plain host: watch-only (systemd status, no control).</td>
+      <td :colspan="6 + extra" class="py-2 pl-8 pr-3 text-xs text-gray-500">Plain host: watch-only (systemd status, no control).</td>
     </tr>
 
     <template v-if="units.length">
@@ -18,7 +18,7 @@
         <td colspan="2" class="px-3 py-1.5">Image</td>
         <td class="px-3 py-1.5">Status</td>
         <td class="px-3 py-1.5">Uptime</td>
-        <td class="px-3 py-1.5">Restarts &middot; Actions</td>
+        <td :colspan="1 + extra" class="px-3 py-1.5">Restarts &middot; Actions</td>
       </tr>
       <tr v-for="u in shown" :key="u._id || u.name" class="bg-gray-50/60">
         <td class="px-3 py-2">
@@ -31,7 +31,7 @@
           <StatusBadge v-else :state="u.state" />
         </td>
         <td class="whitespace-nowrap px-3 py-2 text-gray-600" :title="u.uptime">{{ shortUptime(u.uptime) }}</td>
-        <td class="px-3 py-2">
+        <td :colspan="1 + extra" class="px-3 py-2">
           <div class="flex items-center gap-1">
             <span class="w-5 text-gray-400">{{ u.restarts ?? '-' }}</span>
             <template v-if="controllable(u)">
@@ -46,14 +46,14 @@
         </td>
       </tr>
       <tr v-if="units.length > PER && !showAll" class="bg-gray-50/60">
-        <td colspan="7" class="py-2 text-center">
+        <td :colspan="7 + extra" class="py-2 text-center">
           <button class="text-sm text-blue-600 hover:underline" @click.stop="showAll = true">Show {{ units.length - PER }} more {{ kindLabel.toLowerCase() }}s</button>
         </td>
       </tr>
     </template>
     <tr v-else class="bg-gray-50/60">
       <td />
-      <td colspan="6" class="py-2 pl-8 pr-3 text-sm text-gray-400">No {{ kindLabel.toLowerCase() }}s.</td>
+      <td :colspan="6 + extra" class="py-2 pl-8 pr-3 text-sm text-gray-400">No {{ kindLabel.toLowerCase() }}s.</td>
     </tr>
   </template>
 
@@ -64,7 +64,7 @@
         <td class="py-1.5 pl-8 pr-3">Bench</td>
         <td colspan="2" class="px-3 py-1.5">Services</td>
         <td class="px-3 py-1.5">Sites</td>
-        <td colspan="2" />
+        <td :colspan="2 + extra" />
       </tr>
       <tr v-for="b in benches" :key="b.name" class="bg-gray-50/60">
         <td class="px-3 py-2">
@@ -73,14 +73,14 @@
         <td class="py-2 pl-8 pr-3 font-mono text-sm text-gray-900">{{ b.name }}</td>
         <td colspan="2" class="px-3 py-2 text-gray-600">{{ b.services_up ?? 0 }} up / {{ b.services_down ?? 0 }} down</td>
         <td class="px-3 py-2 text-gray-600">{{ b.site_count ?? '-' }}</td>
-        <td colspan="2" class="px-3 py-2">
+        <td :colspan="2 + extra" class="px-3 py-2">
           <button class="text-sm text-blue-600 hover:underline" @click.stop="router.push(`/servers/${node.name}`)">Open server page</button>
         </td>
       </tr>
     </template>
     <tr v-else class="bg-gray-50/60">
       <td />
-      <td colspan="6" class="py-2 pl-8 pr-3 text-sm text-gray-400">No benches.</td>
+      <td :colspan="6 + extra" class="py-2 pl-8 pr-3 text-sm text-gray-400">No benches.</td>
     </tr>
   </template>
 </template>
@@ -95,7 +95,8 @@ import StatusBadge from './StatusBadge.vue';
 import { canStart, controllable, isManaged, shortUptime, uDot } from './infra-derive';
 import { unitAction, unitBusy as busy } from './infra-api';
 
-const props = defineProps({ node: { type: Object, required: true } });
+// extra = columns the server table added after Status (ServerList passes it): the last cell of each row spans them
+const props = defineProps({ node: { type: Object, required: true }, extra: { type: Number, default: 0 } });
 const emit = defineEmits(['openUnit', 'reload']);
 const router = useRouter();
 

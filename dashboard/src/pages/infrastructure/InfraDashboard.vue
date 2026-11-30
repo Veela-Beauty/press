@@ -97,12 +97,16 @@
           :checked-at="security.data?.checked_at"
           :skipped="security.data?.skipped || []"
           :setup="setupChecks"
+          :server-security="serverSecurity.data"
+          :server-security-failed="!!serverSecurity.error"
           class="mb-4"
           @view="onOpen"
+          @client="onOpenClient"
         />
         <ServerList
           ref="serverList"
           :nodes="allNodes"
+          :server-security="serverSecurity.data"
           :view="view"
           @open="onOpen"
           @add="onAdd"
@@ -135,7 +139,7 @@ import { useRoute, useRouter } from 'vue-router';
 import Header from '../../components/Header.vue';
 import { TAB_STRIP_PANEL_TOP, TAB_STRIP_DIVIDER, tabClass } from '../../components/_shared/tabClasses.js';
 import { topbarCrumbsEl } from '../../components/topbar';
-import { useInfraTree, useGate0Status, useSecurityFindings } from './infra-api';
+import { useInfraTree, useGate0Status, useSecurityFindings, useServerSecurity } from './infra-api';
 import { isManaged } from './infra-derive';
 import ServerList from './ServerList.vue';
 import NeedsAttention from './NeedsAttention.vue';
@@ -160,6 +164,7 @@ function setTab(id) {
 // --- Data ---
 const tree = useInfraTree();
 const security = useSecurityFindings();
+const serverSecurity = useServerSecurity();
 const gate0 = useGate0Status();
 
 // --- UI state ---
@@ -181,7 +186,7 @@ let securityTimer = null;
 onMounted(() => {
   timer = setInterval(() => { tree.reload(); fresh.value = 'just now'; }, 15000);
   // the security check runs hourly, so every 5 minutes is plenty
-  securityTimer = setInterval(() => security.reload(), 5 * 60 * 1000);
+  securityTimer = setInterval(() => { security.reload(); serverSecurity.reload(); }, 5 * 60 * 1000);
 });
 onUnmounted(() => { clearInterval(timer); clearInterval(securityTimer); });
 
@@ -200,6 +205,11 @@ async function onOpen(name) {
   view.value = 'list';
   await nextTick();
   serverList.value?.expand(name);
+}
+
+// A hub finding on a client site: that client's page in Watch Tower
+function onOpenClient(site) {
+  router.push({ name: 'Watch Tower Client', params: { site } });
 }
 
 function onOpenUnit(host, unit) {
