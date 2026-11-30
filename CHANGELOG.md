@@ -4,6 +4,16 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: The SMS owner check no longer depends on the selected team (0.7.94)
+
+### Fixed
+- 0.7.93 read the Press role in the team the dashboard had selected. The owner is a member of four teams and is Viewer in two,
+  so the same login was refused whenever one of those was selected. `is_platform_owner` now needs System Manager and Platform
+  Admin in at least one team (Administrator always passes), whichever team is selected. A Platform Admin role in a team stays
+  not enough without System Manager. Offline tests: 7 in `press/api/tests/test_sms_owner_offline.py`.
+
+---
+
 ## 30-11-2026: SMS costs and every team's sites are for the platform owner only (0.7.93)
 
 ### Fixed (security)

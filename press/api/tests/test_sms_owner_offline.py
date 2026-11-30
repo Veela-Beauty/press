@@ -29,24 +29,27 @@ class Denied(Exception):
 	pass
 
 
-def load(system_user, roles, press_role_ok):
+def load(system_user, roles, admin_in_a_team, user="someone@example.com"):
 	source = MESSAGING.read_text(encoding="utf-8")
-	wanted = {"_is_system_user", "is_platform_owner", "_only_owner"}
+	wanted = {"_is_system_user", "is_platform_owner", "_only_owner"}  # the selected team is never read
 	nodes = [n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name in wanted]
 	assert {n.name for n in nodes} == wanted
 	fake = types.SimpleNamespace(
 		PermissionError=Denied,
 		get_roles=lambda: roles,
 		_=lambda text: text,
-		session=types.SimpleNamespace(user="someone@example.com"),
-		db=types.SimpleNamespace(get_value=lambda *a, **k: "System User" if system_user else "Website User"),
+		session=types.SimpleNamespace(user=user),
+		db=types.SimpleNamespace(
+			get_value=lambda *a, **k: "System User" if system_user else "Website User",
+			exists=lambda doctype, filters: bool(admin_in_a_team) and filters.get("press_role") == "Platform Admin",
+		),
 	)
 
 	def throw(message, exc=None):
 		raise (exc or Thrown)(message)
 
 	fake.throw = throw
-	scope = {"frappe": fake, "has_role_access": lambda role: press_role_ok}
+	scope = {"frappe": fake}
 	exec(compile(ast.Module(body=nodes, type_ignores=[]), str(MESSAGING), "exec"), scope)
 	return scope
 
@@ -64,8 +67,16 @@ class SmsOwnerRule(unittest.TestCase):
 		with self.assertRaises(Denied):
 			scope["_only_owner"]()
 
-	def test_a_system_manager_whose_press_role_is_below_platform_admin_is_refused(self):
+	def test_a_system_manager_who_is_platform_admin_in_no_team_is_refused(self):
 		self.assertFalse(load(True, ["System Manager"], False)["is_platform_owner"]())
+
+	def test_the_owner_passes_whichever_team_is_selected(self):
+		# Viewer in the selected team, Platform Admin in another: the answer reads the memberships, not the picker
+		scope = load(True, ["System Manager", "All"], True, user="owner@example.com")
+		self.assertTrue(scope["is_platform_owner"]())
+
+	def test_administrator_passes_with_no_team_row(self):
+		self.assertTrue(load(True, ["System Manager"], False, user="Administrator")["is_platform_owner"]())
 
 	def test_a_website_user_is_refused_whatever_their_roles(self):
 		self.assertFalse(load(False, ["System Manager"], True)["is_platform_owner"]())

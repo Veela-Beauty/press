@@ -22,7 +22,6 @@ from frappe.utils import get_url, nowdate
 
 from press.agent import Agent
 from press.messaging import providers, routes
-from press.press.doctype.team.team_roles import has_role_access
 
 TOKEN_KEY = "basher_sms_token"
 URL_KEY = "basher_sms_press_url"
@@ -41,10 +40,16 @@ def _is_system_user():
 
 
 def is_platform_owner():
-	"""A Press role belongs to one team, so "Platform Admin" inside a customer's team must never open pages that list every
-	team's sites and costs: the global Frappe role System Manager (Administrator and the owner) is needed as well. The Team
-	form's onload sends the same answer to the dashboard menu (team.py is_platform_owner)."""
-	return _is_system_user() and "System Manager" in frappe.get_roles() and has_role_access("Platform Admin")
+	"""The pages list every team's sites and costs, so a Press role inside one team is not enough: the global Frappe role System
+	Manager is needed (Administrator and the owner). The owner is also Platform Admin in at least one team, whichever team the
+	dashboard has selected: a person in several teams is Viewer in some, and the answer must not change with the team picker.
+	The Team form's onload sends the same answer to the dashboard menu (team.py is_platform_owner)."""
+	user = frappe.session.user
+	if not (_is_system_user() and "System Manager" in frappe.get_roles()):
+		return False
+	return user == "Administrator" or bool(
+		frappe.db.exists("Team Member", {"user": user, "press_role": "Platform Admin"})
+	)
 
 
 def _only_owner():
