@@ -202,6 +202,8 @@ export default {
 							icon: () => h(MessageSquare),
 							route: '/sms/sites',
 							isActive: false,
+							// SMS costs and every team's sites: the platform owner only (press/api/messaging.py is_platform_owner)
+							condition: Boolean(this.$team.doc.is_platform_owner),
 							children: [
 								{ name: 'Sites', icon: () => h(Globe), route: '/sms/sites', isActive: routeName === 'SMS Sites' },
 								{ name: 'Log', icon: () => h(Logs), route: '/sms/log', isActive: routeName === 'SMS Log' },

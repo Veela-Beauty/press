@@ -4,6 +4,21 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: SMS costs and every team's sites are for the platform owner only (0.7.93)
+
+### Fixed (security)
+- The SMS pages (Sites, Log, Cost by client, Routes, Providers) list every team's sites and costs. Their guard read
+  "Press role Platform Admin in the current team", and a Press role belongs to one team, so anyone given that role in any
+  team, who is also a System User, would have seen all teams' SMS data. The global role System Manager is now needed as well
+  (`press.api.messaging.is_platform_owner`, today the Administrator and the owner).
+- A refused call shows "Only the Platform Admin sees SMS costs and providers." The guard used `raise`, which the dashboard
+  showed as "Internal Server Error".
+- The SMS entry of the Communications menu shows only to the platform owner (the Team form sends `is_platform_owner`).
+  Telephony keeps its own guard (Telephony Ops or System Manager) and stays in the menu.
+- Offline tests: `press/api/tests/test_sms_owner_offline.py` (5, run without a bench). The dashboard needs a build to ship.
+
+---
+
 ## 28-11-2026: The 2FA secret is never handed out once 2FA is on (0.7.92)
 
 ### Fixed (security)
