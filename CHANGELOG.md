@@ -4,6 +4,15 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 30-11-2026: Analytics tabs in the portal's tab style (0.7.102)
+
+### Changed
+- The four tabs of SANAD AI Analytics (Insights, Usage & Cost, Governance, Gateway Ops) use the portal's shared tab classes
+  (`_shared/tabClasses.js`, the same as the Admin panel's own tabs): bold near-black text for the open tab, medium gray for
+  the others, no underline and no border across the page (owner, 30 Nov: "remove border and make like other tabs"; prototype
+  PRS-SP-32). A test fails if the component draws its own border under the tabs again. vitest `src/components/admin`: 5 files,
+  91 tests pass.
+
 ## 30-11-2026: Insights bars in blue, Usage & Cost shows the first 15 seats (0.7.101)
 
 ### Fixed

@@ -1,12 +1,13 @@
 <template>
 	<div>
-		<div class="mb-5 flex gap-1 border-b border-gray-200">
+		<div class="mb-5 flex">
 			<button
 				v-for="t in tabs"
 				:key="t.id"
+				type="button"
+				:class="tabClass(tab === t.id)"
+				:aria-pressed="tab === t.id"
 				@click="tab = t.id"
-				class="-mb-px rounded-none border-b-2 px-4 py-2.5 text-sm"
-				:class="tab === t.id ? 'border-gray-900 font-semibold text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-900'"
 			>{{ t.label }}</button>
 		</div>
 		<AiInsights v-if="tab === 'insights'" />
@@ -21,6 +22,7 @@ import AiInsights from './AiInsights.vue';
 import AiUsageCost from './AiUsageCost.vue';
 import AiGovernance from './AiGovernance.vue';
 import AiGatewayOps from './AiGatewayOps.vue';
+import { tabClass } from '../_shared/tabClasses.js';
 
 export default {
 	name: 'AnalyticsGovernance',
@@ -37,5 +39,6 @@ export default {
 			],
 		};
 	},
+	methods: { tabClass },
 };
 </script>
