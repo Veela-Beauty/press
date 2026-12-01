@@ -4,6 +4,17 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 01-12-2026: A Basher password reset is answered only on a Firebase route (0.7.108)
+
+### Changed
+- Communications, SMS (request_sms; basher_hr PR #85 sends purpose "Basher password reset"). The reset can only use
+  Firebase, where the phone sends the SMS. On a server route (a local provider) Press would have sent a paid text with
+  the activation wording at once, so a script could make Press send one for every eligible number before the site
+  refused. A reset on any route that is not Firebase now answers "refused" before anything is logged or sent; the hourly
+  caps still count it first. Every other purpose is unchanged. Tests: test_messaging_api.py (3 new, mock only; run with
+  `python3 -m unittest press.messaging.test_messaging_api`, needs the phonenumbers package). Two older TestOwnerOnly
+  tests in that file already error on main (they patch `has_role_access`, which messaging.py no longer imports).
+
 ## 01-12-2026: Each developer gets their own DevOps L1 list (0.7.107)
 
 ### Changed

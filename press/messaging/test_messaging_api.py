@@ -198,6 +198,35 @@ class TestRequestSms(unittest.TestCase):
 		self.assertEqual(self.log.call_args.kwargs["delivered"], 0)
 		_frappe.db.set_value.assert_not_called()
 
+	def test_a_reset_on_a_server_route_is_refused_before_anything_is_logged_or_sent(self):
+		with (
+			patch.object(m, "_routes", return_value=self.egypt),
+			patch.object(m, "_send_through") as send,
+		):
+			out = self.ask(e164="+201012345678", purpose=m.RESET_PURPOSE)
+		self.assertEqual(out, {"mode": "refused"})
+		self.log.assert_not_called()
+		send.assert_not_called()
+		_frappe.db.set_value.assert_not_called()
+
+	def test_a_reset_on_a_firebase_route_answers_firebase_and_logs_one_row(self):
+		with patch.object(m, "_send_through") as send:
+			out = self.ask(purpose=m.RESET_PURPOSE)
+		self.assertEqual(out, {"mode": "firebase"})
+		self.assertEqual(self.log.call_count, 1)
+		self.assertEqual(self.log.call_args.kwargs["purpose"], "Basher password reset")
+		send.assert_not_called()
+
+	def test_an_activation_on_a_server_route_still_sends(self):
+		with (
+			patch.object(m, "_routes", return_value=self.egypt),
+			patch.object(m, "_send_through", return_value=(True, "ok")) as send,
+		):
+			out = self.ask(e164="+201012345678", purpose="Basher activation")
+		self.assertEqual(out, {"mode": "server"})
+		send.assert_called_once()
+		self.assertEqual(self.log.call_count, 1)
+
 	def test_the_sixth_request_for_one_number_in_an_hour_is_refused(self):
 		for _ in range(5):
 			self.assertEqual(self.ask(), {"mode": "firebase"})
