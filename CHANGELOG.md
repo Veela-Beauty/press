@@ -4,6 +4,18 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 01-12-2026: Each developer gets their own DevOps L1 list (0.7.107)
+
+### Changed
+- DevOps L1 (owner, 1 Dec: two developers on two clients must not see each other's benches). A team kept one DevOps L1
+  role, so every developer on it shared one list of benches and sites. Each developer now gets a role of their own,
+  titled "DevOps L1 · <their email>", with its own list. A role someone else held is never reused, so a new developer
+  starts with an empty list; a developer moved to another role and back gets their own role and list again. The flag
+  checks and the daily drift audit read the part before the dot. Patch devops_l1_per_member_titles renames each
+  team's single-developer "DevOps L1" role in place (today all three are single). Tests: test_press_role_bridge.py
+  (6 new, mock only) and test_devops_levels.py pass on press-ctrl against the new module; a code review found a
+  duplicate-title error on a second move back to L1, fixed by the email titles.
+
 ## 30-11-2026: One server picker on the map for 20 to 30 servers (0.7.106)
 
 ### Changed
