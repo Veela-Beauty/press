@@ -9,6 +9,8 @@ save_provider, test_provider.
 Client sites: request_sms (guest, POST, rate limited). A Basher site asks before every SMS; Press checks the site's key,
 picks the route for the number's country, logs one SMS Log row at the route's price, then answers "firebase" (the phone
 sends it) or sends the text through the local provider and answers "server". The number and the text are never stored.
+A password reset (RESET_PURPOSE) is answered only on a Firebase route: the text is the activation wording, so a server
+route answers "refused" before anything is logged or sent.
 """
 
 import hmac
@@ -27,6 +29,7 @@ TOKEN_KEY = "basher_sms_token"
 URL_KEY = "basher_sms_press_url"
 SMS_KEYS = (TOKEN_KEY, URL_KEY)
 BASHER_APP = "basher_hr"
+RESET_PURPOSE = "Basher password reset"
 HOUR = 3600
 MAX_SMS_PER_NUMBER_PER_HOUR = 5
 DEFAULT_SITE_HOURLY_CAP = 200
@@ -165,6 +168,8 @@ def request_sms(site, token, e164, code, lang="en", purpose="Basher activation")
 	country = _country(e164)
 	route = routes.route_for(country, _routes())
 	mode = routes.mode_of(route["provider"])
+	if purpose == RESET_PURPOSE and mode != "firebase":
+		return {"mode": "refused"}
 	entry = {
 		"site": row.name,
 		"team": row.team,
