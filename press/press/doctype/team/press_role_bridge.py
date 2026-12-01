@@ -163,9 +163,46 @@ ROLE_TO_FLAGS: dict[str, dict[str, int]] = {
 }
 
 
-def _ensure_press_role(team: str, role_title: str) -> str:
+# Roles whose benches-and-sites list belongs to one person (owner, 1 Dec 2026: two developers on two clients must not
+# see each other's benches). Each holder gets a Press Role of their own, titled "DevOps L1 · <their email>": Press
+# refuses two roles with one title on a team, the email is unique and says whose list it is, and canonical_title()
+# maps it back for the flag checks.
+PER_MEMBER_ROLES = frozenset({"DevOps L1"})
+PER_MEMBER_SEPARATOR = " · "
+
+
+def canonical_title(title: str | None) -> str | None:
+	"""The role a title stands for: "DevOps L1 · Islam Hassan" is DevOps L1; any other title is itself."""
+	base = (title or "").split(PER_MEMBER_SEPARATOR, 1)[0]
+	return base if base in PER_MEMBER_ROLES else title
+
+
+def _own_role(team: str, role_title: str, user: str) -> str | None:
+	"""The holder's own Press Role of this kind on the team, or None: the oldest such role listing them, else the one
+	titled with their email (theirs, left empty when they moved to another role and back). A role that lists someone
+	else, or an empty one titled for someone else, is never reused: its benches would carry another client's work."""
+	held = frappe.db.sql(
+		"""SELECT r.name, r.title FROM `tabPress Role` r
+		INNER JOIN `tabPress Role User` u ON u.parent = r.name
+		WHERE r.team = %s AND u.user = %s ORDER BY r.creation""",
+		(team, user),
+		as_dict=True,
+	)
+	for role in held:
+		if canonical_title(role.title) == role_title:
+			return role.name
+	return frappe.db.get_value("Press Role", {"team": team, "title": _member_title(role_title, user)}, "name")
+
+
+def _member_title(role_title: str, user: str) -> str:
+	""""DevOps L1 · <email>": one title per person, so _own_role finds it again and Press never sees a duplicate."""
+	return f"{role_title}{PER_MEMBER_SEPARATOR}{user}"
+
+
+def _ensure_press_role(team: str, role_title: str, user: str | None = None) -> str:
 	"""Find or create the Press Role doc for (team, role_title) with the
-	canonical flags. Returns the Press Role docname.
+	canonical flags. Returns the Press Role docname. A per-member role
+	(PER_MEMBER_ROLES) is found or made for this user alone.
 	"""
 	role_title = LEGACY_ROLE_TITLES.get(role_title, role_title)
 	flags = ROLE_TO_FLAGS.get(role_title)
@@ -174,13 +211,17 @@ def _ensure_press_role(team: str, role_title: str) -> str:
 		role_title = "Viewer"
 		flags = ROLE_TO_FLAGS["Viewer"]
 
-	existing = frappe.db.get_value(
-		"Press Role",
-		{"team": team, "title": role_title},
-		"name",
-	)
-	if not existing:
-		existing = _rename_legacy_role(team, role_title)
+	per_member = role_title in PER_MEMBER_ROLES and bool(user)
+	if per_member:
+		existing = _own_role(team, role_title, user)
+	else:
+		existing = frappe.db.get_value(
+			"Press Role",
+			{"team": team, "title": role_title},
+			"name",
+		)
+		if not existing:
+			existing = _rename_legacy_role(team, role_title)
 	if existing:
 		# Make sure flags haven't drifted from canonical (e.g. someone hand-edited)
 		current_flags = frappe.db.get_value(
@@ -195,7 +236,7 @@ def _ensure_press_role(team: str, role_title: str) -> str:
 	role_doc = frappe.get_doc({
 		"doctype": "Press Role",
 		"team": team,
-		"title": role_title,
+		"title": _member_title(role_title, user) if per_member else role_title,
 		**flags,
 	}).insert(ignore_permissions=True)
 	return role_doc.name
@@ -285,7 +326,7 @@ def sync_team_member(doc, method=None) -> None:
 		return
 
 	# Insert/update path — ensure target role exists, add user, clean up old
-	target_role = _ensure_press_role(team, role)
+	target_role = _ensure_press_role(team, role, user)
 	_add_user_to_role(target_role, user)
 
 	# Remove from any OTHER Press Role on this team (so role changes are clean)
@@ -360,7 +401,7 @@ def validate_press_role_flags(doc, method=None) -> None:
 	"""
 	if _is_bridge_disabled():
 		return
-	title = doc.get("title")
+	title = canonical_title(doc.get("title"))
 	if not title or title not in ROLE_TO_FLAGS:
 		return  # Custom role — admin owns the flags
 	canonical = ROLE_TO_FLAGS[title]
@@ -442,11 +483,12 @@ def audit_press_role_drift() -> dict:
 	# Phase 2: audit Press Role flag drift on canonical titles
 	all_canonical_roles = frappe.db.get_all(
 		"Press Role",
-		filters={"title": ("in", list(ROLE_TO_FLAGS.keys()))},
+		or_filters=[["title", "in", list(ROLE_TO_FLAGS.keys())]]
+		+ [["title", "like", f"{r}{PER_MEMBER_SEPARATOR}%"] for r in PER_MEMBER_ROLES],
 		fields=["name", "title"] + [f for f in ROLE_TO_FLAGS["Platform Admin"]],
 	)
 	for role in all_canonical_roles:
-		canonical = ROLE_TO_FLAGS.get(role.title)
+		canonical = ROLE_TO_FLAGS.get(canonical_title(role.title))
 		if not canonical:
 			continue
 		drift_flags: dict[str, int] = {}
