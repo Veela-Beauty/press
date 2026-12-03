@@ -4,6 +4,17 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 03-12-2026: Edit and Delete on the Providers page (0.7.109)
+
+### Changed
+- Admin > Providers, Gateway pool: every account row has Edit and Delete. Edit opens the Add account dialog filled in,
+  titled Edit account, with the provider locked; an empty key box keeps the stored key or token, and Save calls
+  `sanad_ai_control_center.gateway.account_edit.update_account`. Delete asks once (the label is HTML-escaped in the
+  message) and calls `account_edit.delete_account`. Save sends the account's `modified`, so a stale dialog is refused.
+  Needs sanad_ai_control_center 0.6.2. Before this, a gateway admin
+  without Desk access could not change or remove a token. Tests: ai-providers-edit.test.js (7 new); the token test mocks
+  `utils/components`, which the page now imports.
+
 ## 01-12-2026: A Basher password reset is answered only on a Firebase route (0.7.108)
 
 ### Changed

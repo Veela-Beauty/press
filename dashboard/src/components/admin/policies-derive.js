@@ -141,3 +141,7 @@ export const seatChoices = (seats = []) =>
 	(seats || [])
 		.filter((s) => s.status !== 'revoked')
 		.map((s) => ({ label: `${s.user} (${s.subscription})`, value: s.name }));
+
+// confirmDialog renders its message as HTML: escape anything an admin typed.
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);

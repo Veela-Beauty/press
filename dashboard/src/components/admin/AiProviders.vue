@@ -30,7 +30,13 @@
 						<td class="font-mono text-gray-500">{{ p.tier }}</td>
 						<td>{{ p.region || '—' }}</td>
 						<td><span v-if="p.connected" class="font-mono">${{ fmt(p.cost) }}</span><span v-else class="text-gray-400">not connected</span></td>
-						<td class="text-right"><Button v-if="!p.connected" size="sm" variant="outline" @click="openAdd(p.tier)">Connect</Button></td>
+						<td class="whitespace-nowrap text-right">
+							<Button v-if="!p.connected" size="sm" variant="outline" @click="openAdd(p.tier)">Connect</Button>
+							<template v-if="p.name">
+								<Button size="sm" variant="subtle" class="ml-1" @click="openEdit(p)">Edit</Button>
+								<Button size="sm" variant="subtle" theme="red" class="ml-1" @click="confirmDelete(p)">Delete</Button>
+							</template>
+						</td>
 					</tr>
 					<tr v-if="loading"><td colspan="5" class="py-6 text-center text-gray-400">Loading…</td></tr>
 					<tr v-if="!loading && providers.length === 0"><td colspan="5" class="py-6 text-center text-gray-400">No gateway providers yet.</td></tr>
@@ -59,11 +65,11 @@
 		</div>
 
 		<!-- Unified Add-account dialog -->
-		<Dialog :options="{ title: 'Add account', size: stepsOnly ? '3xl' : '5xl' }" v-model="show">
+		<Dialog :options="{ title: editing ? 'Edit account' : 'Add account', size: stepsOnly ? '3xl' : '5xl' }" v-model="show">
 			<template #body-content>
 				<div class="grid gap-3 md:gap-6" :class="stepsOnly ? 'md:grid-cols-1' : 'md:grid-cols-[5fr_7fr]'">
 					<div class="space-y-3">
-						<FormControl type="select" label="Provider" :modelValue="f.provider" :options="providerOptions" :disabled="!!codex" @update:modelValue="setProvider" />
+						<FormControl type="select" label="Provider" :modelValue="f.provider" :options="providerOptions" :disabled="!!codex || !!editing" @update:modelValue="setProvider" />
 						<details v-if="steps.length" :key="f.provider" :open="stepsOpen" class="rounded-lg border border-gray-200 bg-gray-50 p-3" data-testid="guide-steps">
 							<summary class="flex min-h-8 cursor-pointer items-center text-xs font-semibold">How to connect</summary>
 							<ol class="mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
@@ -158,7 +164,7 @@
 			</template>
 			<template #actions>
 				<Button v-if="authClass === 'api_key'" @click="show = false">Cancel</Button>
-				<Button v-if="authClass === 'api_key'" variant="solid" :loading="busy.connect" :disabled="!!flowError" :title="flowError || undefined" @click="submitGateway">Test &amp; connect</Button>
+				<Button v-if="authClass === 'api_key'" variant="solid" :loading="busy.connect" :disabled="!!flowError" :title="flowError || undefined" @click="submitGateway">{{ editing ? 'Save' : 'Test & connect' }}</Button>
 				<Button v-else-if="authClass === 'personal_only'" variant="solid" :loading="busy.claude" @click="submitClaude">Link Claude</Button>
 				<Button v-else-if="authClass === 'chatgpt_oauth' && !codex" variant="solid" :loading="busy.codex" @click="startCodex">Start device login</Button>
 				<Button v-else-if="codex" variant="subtle" @click="cancelCodex">Cancel</Button>
@@ -171,7 +177,8 @@
 <script>
 import { Button, Dialog, FormControl, call } from 'frappe-ui';
 import { toast } from 'vue-sonner';
-import { isSubscriptionToken, seatChoices, stepParts, NONE, fromChoice } from './policies-derive';
+import { confirmDialog } from '../../utils/components';
+import { isSubscriptionToken, seatChoices, stepParts, escapeHtml, NONE, fromChoice } from './policies-derive';
 
 const EMPTY = () => ({ provider: '', label: '', team: '', token: '', only_for_seat: NONE, serve_as_model: '', weight: 1, monthly_budget: null, codexAuthJson: '' });
 
@@ -181,7 +188,7 @@ export default {
 	data() {
 		return {
 			providers: [], ownUse: [], catalog: [], seats: [], loading: false, show: false, stepsOpen: true, seatsError: false, morePeople: [], peopleQuery: '',
-			f: EMPTY(), codex: null, _timer: null,
+			f: EMPTY(), codex: null, _timer: null, editing: null,
 			busy: { connect: false, claude: false, codex: false, paste: false },
 		};
 	},
@@ -202,7 +209,10 @@ export default {
 		},
 		modelOptions() { return ((this.catalogRow && this.catalogRow.model_names) || []).map((n) => ({ label: n, value: n })); },
 		secretLabel() { return this.isTokenFlow ? 'Subscription token' : 'API key'; },
-		secretPlaceholder() { return this.isTokenFlow ? 'paste the token from claude setup-token' : 'paste the provider API key'; },
+		secretPlaceholder() {
+			if (this.editing) return 'leave empty to keep the current one';
+			return this.isTokenFlow ? 'paste the token from claude setup-token' : 'paste the provider API key';
+		},
 		secretHint() {
 			if (this.isTokenFlow) return 'From claude setup-token. Starts with sk-ant-oat01-.';
 			return this.f.provider === 'anthropic' ? 'Pay per token. Starts with sk-ant-api03-.' : '';
@@ -217,7 +227,7 @@ export default {
 		seatOptions() { return [{ label: 'Choose a person', value: NONE }, ...seatChoices(this.seats)]; },
 	},
 	watch: {
-		show(on) { if (!on) { this.f.token = ''; this.f.codexAuthJson = ''; this.morePeople = []; this.peopleQuery = ''; } },
+		show(on) { if (!on) { this.f.token = ''; this.f.codexAuthJson = ''; this.morePeople = []; this.peopleQuery = ''; this.editing = null; } },
 		'f.only_for_seat'(value) {
 			const first = fromChoice(value);
 			if (first) this.morePeople = this.morePeople.filter((x) => x !== first);
@@ -237,19 +247,49 @@ export default {
 			this.seatsError = false;
 			try { this.seats = (await call('sanad_ai_control_center.api.get_governance_overview')).seats || []; } catch (e) { this.seatsError = true; }
 		},
+		async loadCatalog() {
+			if (this.catalog.length) return true;
+			try { this.catalog = await call('sanad_ai_control_center.gateway.catalog.get_provider_catalog'); return true; }
+			catch (e) { toast.error('Could not load the provider catalog'); return false; }
+		},
 		async openAdd(prefillModel) {
 			this.f = EMPTY();
 			this.morePeople = [];
 			this.peopleQuery = '';
 			this.f.serve_as_model = prefillModel || '';
 			this.codex = null;
-			if (!this.catalog.length) {
-				try { this.catalog = await call('sanad_ai_control_center.gateway.catalog.get_provider_catalog'); }
-				catch (e) { toast.error('Could not load the provider catalog'); return; }
-			}
+			this.editing = null;
+			if (!(await this.loadCatalog())) return;
 			if (!this.f.provider && this.providerOptions.length) this.f.provider = this.providerOptions[0].value;
 			this.stepsOpen = typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 900px)').matches;
 			this.show = true;
+		},
+		async openEdit(p) {
+			if (!(await this.loadCatalog())) return;
+			this.codex = null;
+			this.peopleQuery = '';
+			this.f = { ...EMPTY(), provider: p.provider_key, label: p.label, serve_as_model: p.tier,
+				weight: p.weight || 1, monthly_budget: p.monthly_budget, only_for_seat: p.only_for_seat || NONE };
+			this.morePeople = [...(p.more_seats || [])];
+			this.editing = p;
+			if (this.isTokenFlow) this.loadSeats();
+			this.stepsOpen = false;
+			this.show = true;
+		},
+		confirmDelete(p) {
+			confirmDialog({
+				title: 'Delete account',
+				message: `Delete <b>${escapeHtml(p.provider)}</b>? It leaves the gateway within a minute, and nobody gets <b>${escapeHtml(p.tier)}</b> through it any more.`,
+				onSuccess: async ({ hide }) => { if (await this.removeAccount(p)) hide(); },
+			});
+		},
+		async removeAccount(p) {
+			try {
+				await call('sanad_ai_control_center.gateway.account_edit.delete_account', { account: p.name });
+				toast.success('Account deleted');
+				this.load();
+				return true;
+			} catch (e) { toast.error(e.messages?.[0] || 'Could not delete the account'); return false; }
 		},
 		setProvider(value) { this.f.provider = value; this.onProvider(); },
 		onProvider() {
@@ -266,18 +306,21 @@ export default {
 		async submitGateway() {
 			const f = this.f;
 			f.token = (f.token || '').trim();
-			if (!f.provider || !f.token || !f.serve_as_model) { toast.error('Provider, ' + this.secretLabel + ', and Serve as model are required'); return; }
+			const editing = this.editing;
+			if (!f.provider || (!f.token && !editing) || !f.serve_as_model) { toast.error('Provider, ' + this.secretLabel + ', and Serve as model are required'); return; }
 			if (this.isTokenFlow && !fromChoice(f.only_for_seat)) { toast.error('Choose who the subscription token is for (Only for (person))'); return; }
+			const args = {
+				token: f.token, account_label: f.label || f.provider,
+				serve_as_model: f.serve_as_model, weight: f.weight || 1, monthly_budget: f.monthly_budget || null,
+				...(this.isTokenFlow ? { only_for_seat: f.only_for_seat, more_seats: this.morePeople } : {}),
+			};
 			this.busy.connect = true;
 			try {
-				await call('sanad_ai_control_center.api.connect_account', {
-					provider: f.provider, token: f.token, account_label: f.label || f.provider,
-					serve_as_model: f.serve_as_model, weight: f.weight || 1, monthly_budget: f.monthly_budget || null,
-					...(this.isTokenFlow ? { only_for_seat: f.only_for_seat, more_seats: this.morePeople } : {}),
-				});
-				toast.success('Provider connected to the gateway pool');
+				if (editing) await call('sanad_ai_control_center.gateway.account_edit.update_account', { account: editing.name, modified: editing.modified, ...args });
+				else await call('sanad_ai_control_center.api.connect_account', { provider: f.provider, ...args });
+				toast.success(editing ? 'Account saved' : 'Provider connected to the gateway pool');
 				this.show = false; this.load();
-			} catch (e) { toast.error(e.messages?.[0] || 'Could not connect the provider'); }
+			} catch (e) { toast.error(e.messages?.[0] || (editing ? 'Could not save the account' : 'Could not connect the provider')); }
 			this.busy.connect = false;
 		},
 		async submitClaude() {
@@ -340,6 +383,9 @@ export default {
 					cost: acc.spend_to_date != null ? acc.spend_to_date : acc.cost != null ? acc.cost : 0,
 					connected: acc.connected != null ? acc.connected : true,
 					only_for: acc.only_for || '',
+					name: acc.name, label: acc.account_label || '', provider_key: acc.provider,
+					weight: acc.weight, monthly_budget: acc.monthly_budget,
+					only_for_seat: acc.only_for_seat || '', more_seats: acc.more_seats || [], modified: acc.modified,
 				}));
 			});
 			return rows;

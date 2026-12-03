@@ -25,6 +25,7 @@ vi.mock('frappe-ui', () => ({
 	},
 }));
 vi.mock('vue-sonner', () => ({ toast: { error: (...a) => globalThis.__toastErr?.(...a), success: () => {} } }));
+vi.mock('../../utils/components', () => ({ confirmDialog: () => {} }));
 
 import AiProviders from './AiProviders.vue';
 
