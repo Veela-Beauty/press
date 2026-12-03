@@ -101,8 +101,8 @@ describe('AiProviders: Edit and Delete on a pool account', () => {
 		await flushPromises();
 		expect(sent('connect_account')).toEqual([]);
 		expect(sent('update_account')).toEqual([{
-			account: 'AGACCT-00007', modified: '2026-12-03 10:00:05.000001', token: '', account_label: 'Team Max', serve_as_model: 'claude-sonnet-own',
-			weight: 1, monthly_budget: null, serve_as_models: ['claude-sonnet-own', 'claude-opus-own'], only_for_seat: 'AGSEAT-00001', more_seats: ['AGSEAT-00002'],
+			account: 'AGACCT-00007', modified: '2026-12-03 10:00:05.000001', token: '', account_label: 'Team Max', serve_as_model: 'claude-opus-own',
+			weight: 1, monthly_budget: null, serve_as_models: ['claude-opus-own', 'claude-sonnet-own'], only_for_seat: 'AGSEAT-00001', more_seats: ['AGSEAT-00002'],
 		}]);
 		expect(globalThis.__editToast).toContainEqual(['success', 'Account saved']);
 		expect(w.find('[data-title]').exists()).toBe(false);

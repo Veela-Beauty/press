@@ -188,3 +188,10 @@ export const heldModels = (rows, self, people) => {
 	});
 	return out;
 };
+
+// The ticked names in the catalog order (a name no longer in the catalog stays, last), so the first name never depends on tick order.
+export const catalogOrder = (ticked, order) => {
+	const names = ticked || [];
+	const known = order || [];
+	return [...known.filter((n) => names.includes(n)), ...names.filter((n) => !known.includes(n))];
+};

@@ -220,8 +220,9 @@ describe('AiProviders add account: the subscription token flow', () => {
 		await flushPromises();
 		await choose(w, 'claude_token');
 		await field(w, 'Subscription token').setValue('sk-ant-oat01-xyz');
-		await people(w)[0].setValue(true);
 		const box = w.find('[data-testid="serves"]');
+		expect(box.text()).not.toContain('serves it for other people');
+		await people(w)[0].setValue(true);
 		expect(box.text()).toContain('Ana Max serves it for other people. Untick it.');
 		expect(button(w, 'Test & connect').attributes('disabled')).toBeDefined();
 		await serves(w)[1].setValue(false);

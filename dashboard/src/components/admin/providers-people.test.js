@@ -1,7 +1,26 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { onlyForPeople, personName, onlyForShort, onlyForTitle } from './policies-derive';
+import { onlyForPeople, personName, onlyForShort, onlyForTitle, catalogOrder, heldModels } from './policies-derive';
+
+describe('Serves as: one token, several models', () => {
+	it('sends the ticked names in catalog order, a name gone from the catalog last', () => {
+		const order = ['claude-opus-own', 'claude-sonnet-own', 'claude-haiku-own'];
+		expect(catalogOrder(['claude-haiku-own', 'claude-opus-own'], order)).toEqual(['claude-opus-own', 'claude-haiku-own']);
+		expect(catalogOrder(['old-own', 'claude-sonnet-own'], order)).toEqual(['claude-sonnet-own', 'old-own']);
+		expect(catalogOrder(undefined, order)).toEqual([]);
+	});
+	it('marks a model held by another account for other people, like the server check', () => {
+		const rows = [
+			{ name: 'A', provider: 'Ana Max', serves: ['claude-sonnet-own'], seats: ['S2'], enabled: 1 },
+			{ name: 'B', provider: 'Same people', serves: ['claude-opus-own'], seats: ['S1'], enabled: 1 },
+			{ name: 'C', provider: 'Off, nobody', serves: ['claude-haiku-own'], seats: [], enabled: 0 },
+			{ name: 'D', provider: 'Pool key', serves: ['claude-haiku-own'], seats: [], enabled: 1 },
+		];
+		expect(heldModels(rows, null, ['S1'])).toEqual({ 'claude-sonnet-own': 'Ana Max', 'claude-haiku-own': 'Pool key' });
+		expect(heldModels(rows, 'A', ['S1'])).toEqual({ 'claude-haiku-own': 'Pool key' });
+	});
+});
 
 const read = (rel) => readFileSync(resolve(process.cwd(), 'src', rel), 'utf8');
 const SITE = 'optiflowerp.sandbox.mvpstorm.com';

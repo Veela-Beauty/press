@@ -180,7 +180,7 @@
 import { Button, Dialog, FormControl, call } from 'frappe-ui';
 import { toast } from 'vue-sonner';
 import { confirmDialog } from '../../utils/components';
-import { isSubscriptionToken, seatChoices, stepParts, escapeHtml, onlyForPeople, onlyForShort, onlyForTitle, heldModels } from './policies-derive';
+import { isSubscriptionToken, seatChoices, stepParts, escapeHtml, onlyForPeople, onlyForShort, onlyForTitle, heldModels, catalogOrder } from './policies-derive';
 
 const EMPTY = () => ({ provider: '', label: '', team: '', token: '', serve_as_model: '', serves: [], weight: 1, monthly_budget: null, codexAuthJson: '' });
 
@@ -210,7 +210,7 @@ export default {
 		},
 		modelOptions() { return ((this.catalogRow && this.catalogRow.model_names) || []).map((n) => ({ label: n, value: n })); },
 		// a ticked model another account serves for other people: the server refuses it, so say so under its tick
-		heldBy() { return this.isTokenFlow ? heldModels(this.providers, this.editing && this.editing.name, this.people) : {}; },
+		heldBy() { return this.isTokenFlow && this.people.length ? heldModels(this.providers, this.editing && this.editing.name, this.people) : {}; },
 		servesHeld() { return (this.f.serves || []).some((m) => this.heldBy[m]); },
 		secretLabel() { return this.isTokenFlow ? 'Subscription token' : 'API key'; },
 		secretPlaceholder() {
@@ -308,7 +308,7 @@ export default {
 			f.token = (f.token || '').trim();
 			const editing = this.editing;
 			const token = this.isTokenFlow;
-			const serves = token ? (f.serves || []) : [f.serve_as_model].filter(Boolean);
+			const serves = token ? catalogOrder(f.serves, this.modelOptions.map((o) => o.value)) : [f.serve_as_model].filter(Boolean);
 			if (!f.provider || (!f.token && !editing) || !serves.length) { toast.error('Provider, ' + this.secretLabel + ', and Serves as are required'); return; }
 			if (token && !this.people.length) { toast.error('Tick who the subscription token is for (Only for)'); return; }
 			const args = {
