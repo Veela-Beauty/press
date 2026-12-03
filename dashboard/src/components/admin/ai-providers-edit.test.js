@@ -41,7 +41,7 @@ const seats = [
 ];
 const overview = { groups: [
 	{ model: 'claude-sonnet-own', accounts: [{ name: 'AGACCT-00007', account_label: 'Team Max', provider: 'claude_token',
-		serve_as_model: 'claude-sonnet-own', connected: true, weight: 1, monthly_budget: null,
+		serve_as_model: 'claude-sonnet-own', serves: ['claude-sonnet-own', 'claude-opus-own'], connected: true, weight: 1, monthly_budget: null,
 		only_for_seat: 'AGSEAT-00001', more_seats: ['AGSEAT-00002'], only_for: 'owner@example.com (basher.example)',
 		modified: '2026-12-03 10:00:05.000001' }] },
 	{ model: 'claude-sonnet', accounts: [{ name: 'AGACCT-00003', account_label: 'Pay <b>per</b> token', provider: 'anthropic',
@@ -94,12 +94,15 @@ describe('AiProviders: Edit and Delete on a pool account', () => {
 		expect(field(w, 'Provider').element.disabled).toBe(true);
 		expect(field(w, 'Account label').element.value).toBe('Team Max');
 		expect(field(w, 'Subscription token').attributes('placeholder')).toBe('leave empty to keep the current one');
+		const ticked = (id) => w.find(`[data-testid="${id}"]`).findAll('input[type="checkbox"]').filter((b) => b.element.checked).map((b) => b.element.value);
+		expect(ticked('people')).toEqual(['AGSEAT-00001', 'AGSEAT-00002']);
+		expect(ticked('serves')).toEqual(['claude-opus-own', 'claude-sonnet-own']);
 		await button(w, 'Save').trigger('click');
 		await flushPromises();
 		expect(sent('connect_account')).toEqual([]);
 		expect(sent('update_account')).toEqual([{
 			account: 'AGACCT-00007', modified: '2026-12-03 10:00:05.000001', token: '', account_label: 'Team Max', serve_as_model: 'claude-sonnet-own',
-			weight: 1, monthly_budget: null, only_for_seat: 'AGSEAT-00001', more_seats: ['AGSEAT-00002'],
+			weight: 1, monthly_budget: null, serve_as_models: ['claude-sonnet-own', 'claude-opus-own'], only_for_seat: 'AGSEAT-00001', more_seats: ['AGSEAT-00002'],
 		}]);
 		expect(globalThis.__editToast).toContainEqual(['success', 'Account saved']);
 		expect(w.find('[data-title]').exists()).toBe(false);

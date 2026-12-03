@@ -4,6 +4,18 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 03-12-2026: Providers, one subscription token serves several models (0.7.111)
+
+### Changed
+- Admin > Providers, Add or Edit account for a Claude subscription token: "Serves as" is a tick list of the token's models;
+  a new token starts with every model ticked. A model another account serves for other people says so under its tick and
+  keeps Save off until it is unticked. Needs sanad_ai_control_center 0.7.0 (`serve_as_models`).
+- The two people fields (Only for (person), Also for (people)) are one "Only for" tick list, open, with its search; tick one
+  person or more. The first ticked person is sent as `only_for_seat`, the others as `more_seats`, as before.
+- Gateway pool table: a token's row lists every model it serves in Serves as, one a line; cells sit at the top of the row.
+  The Delete question names every model the account serves.
+- An API key account is unchanged: one Serve as model box, Weight and Monthly budget.
+
 ## 03-12-2026: Providers shows people as short names; the Sanad AI title shows once (0.7.110)
 
 ### Changed

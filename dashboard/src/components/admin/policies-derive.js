@@ -174,3 +174,17 @@ export const onlyForTitle = (people) => {
 // confirmDialog renders its message as HTML: escape anything an admin typed.
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+
+// {model: account label} for each model another account serves for other people: the save check refuses these.
+// Same rule as the server (subscription_token.name_conflict): other seats, and the account is enabled or has people.
+const seatKey = (seats) => [...new Set(seats || [])].sort().join('|');
+export const heldModels = (rows, self, people) => {
+	const mine = seatKey(people);
+	const out = {};
+	(rows || []).forEach((r) => {
+		const theirs = seatKey(r.seats);
+		if (!r.name || r.name === self || theirs === mine || !(r.enabled || theirs)) return;
+		(r.serves || []).forEach((m) => { if (!out[m]) out[m] = r.provider; });
+	});
+	return out;
+};
