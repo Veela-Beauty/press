@@ -142,6 +142,35 @@ export const seatChoices = (seats = []) =>
 		.filter((s) => s.status !== 'revoked')
 		.map((s) => ({ label: `${s.user} (${s.subscription})`, value: s.name }));
 
+// get_accounts_overview sends a token's people as "user (site), user (site)".
+export const onlyForPeople = (text) =>
+	String(text || '')
+		.split(', ')
+		.map((s) => s.trim())
+		.filter(Boolean)
+		.map((s) => {
+			const m = s.match(/^(.*) \((.*)\)$/);
+			return m ? { user: m[1], site: m[2] } : { user: s, site: '' };
+		});
+
+// "marco.maher@x.com" -> "Marco Maher": a readable name where only the email is stored.
+export const personName = (user) => {
+	const words = String(user || '').split('@')[0].split(/[._-]+/).filter(Boolean);
+	return words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') || String(user || '');
+};
+
+export const onlyForShort = (people, shown = 2) => {
+	const names = (people || []).map((p) => personName(p.user));
+	return names.length > shown ? `${names.slice(0, shown).join(', ')} +${names.length - shown}` : names.join(', ');
+};
+
+export const onlyForTitle = (people) => {
+	const list = people || [];
+	const sites = [...new Set(list.map((p) => p.site).filter(Boolean))];
+	if (sites.length > 1) return list.map((p) => (p.site ? `${p.user} (${p.site})` : p.user)).join('\n');
+	return [...list.map((p) => p.user), ...(sites.length ? [`Site: ${sites[0]}`] : [])].join('\n');
+};
+
 // confirmDialog renders its message as HTML: escape anything an admin typed.
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);

@@ -1,9 +1,6 @@
 <template>
 	<div class="space-y-4">
-		<div>
-			<h2 class="text-lg font-semibold">Buy seats</h2>
-			<p class="text-xs text-gray-500">Pick a plan. On approval the seat allotment is raised for the site.</p>
-		</div>
+		<p class="text-xs text-gray-500">Pick a plan. On approval the seat allotment is raised for the site.</p>
 		<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
 			<div v-for="plan in plans" :key="plan.name" class="rounded-lg border bg-white p-5" :class="plan.featured ? 'border-blue-500 ring-1 ring-blue-500' : 'border-gray-200'">
 				<div class="flex items-center gap-2">
