@@ -1,13 +1,10 @@
 <template>
 	<div class="space-y-4">
-		<div class="flex items-center justify-between">
-			<div>
-				<h2 class="text-lg font-semibold">Providers</h2>
-				<p class="text-xs text-gray-500">
-					Add any AI account here. API-key providers join the billed gateway pool; Claude Code / ChatGPT are
-					own-use logins (your subscription, per-team, never pooled or billed).
-				</p>
-			</div>
+		<div class="flex items-center justify-between gap-4">
+			<p class="text-xs text-gray-500">
+				Add any AI account here. API-key providers join the billed gateway pool; Claude Code / ChatGPT are
+				own-use logins (your subscription, per-team, never pooled or billed).
+			</p>
 			<Button variant="solid" @click="openAdd()">Add account</Button>
 		</div>
 
@@ -16,17 +13,12 @@
 			<h3 class="mb-3 text-sm font-semibold">Gateway pool <span class="font-normal text-gray-400">(api-key, billed, load-balanced)</span></h3>
 			<table class="w-full text-xs">
 				<thead>
-					<tr class="border-b border-gray-100 text-left text-gray-500"><th class="py-2">Provider</th><th>Serves as</th><th>Region</th><th>Cost MTD</th><th></th></tr>
+					<tr class="border-b border-gray-100 text-left text-gray-500"><th class="py-2">Provider</th><th>Only for</th><th>Serves as</th><th>Region</th><th>Cost MTD</th><th></th></tr>
 				</thead>
 				<tbody>
 					<tr v-for="(p, i) in providers" :key="i" class="border-b border-gray-50">
-						<td class="py-2 text-gray-800">
-							{{ p.provider }}
-							<span v-if="p.only_for" data-testid="only-for-badge" class="ml-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-								<svg viewBox="0 0 16 16" class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>
-								<span>Only for {{ p.only_for }}</span>
-							</span>
-						</td>
+						<td class="py-2 text-gray-800">{{ p.provider }}</td>
+						<td class="text-gray-700"><span v-if="p.people.length" data-testid="only-for" :title="onlyForTitle(p.people)">{{ onlyForShort(p.people) }}</span></td>
 						<td class="font-mono text-gray-500">{{ p.tier }}</td>
 						<td>{{ p.region || '—' }}</td>
 						<td><span v-if="p.connected" class="font-mono">${{ fmt(p.cost) }}</span><span v-else class="text-gray-400">not connected</span></td>
@@ -38,8 +30,8 @@
 							</template>
 						</td>
 					</tr>
-					<tr v-if="loading"><td colspan="5" class="py-6 text-center text-gray-400">Loading…</td></tr>
-					<tr v-if="!loading && providers.length === 0"><td colspan="5" class="py-6 text-center text-gray-400">No gateway providers yet.</td></tr>
+					<tr v-if="loading"><td colspan="6" class="py-6 text-center text-gray-400">Loading…</td></tr>
+					<tr v-if="!loading && providers.length === 0"><td colspan="6" class="py-6 text-center text-gray-400">No gateway providers yet.</td></tr>
 				</tbody>
 			</table>
 		</div>
@@ -178,7 +170,7 @@
 import { Button, Dialog, FormControl, call } from 'frappe-ui';
 import { toast } from 'vue-sonner';
 import { confirmDialog } from '../../utils/components';
-import { isSubscriptionToken, seatChoices, stepParts, escapeHtml, NONE, fromChoice } from './policies-derive';
+import { isSubscriptionToken, seatChoices, stepParts, escapeHtml, onlyForPeople, onlyForShort, onlyForTitle, NONE, fromChoice } from './policies-derive';
 
 const EMPTY = () => ({ provider: '', label: '', team: '', token: '', only_for_seat: NONE, serve_as_model: '', weight: 1, monthly_budget: null, codexAuthJson: '' });
 
@@ -236,7 +228,7 @@ export default {
 	mounted() { this.load(); },
 	beforeUnmount() { this.stopPoll(); },
 	methods: {
-		stepParts,
+		stepParts, onlyForShort, onlyForTitle,
 		async load() {
 			this.loading = true;
 			try { this.providers = this.mapProviders(await call('sanad_ai_control_center.api.get_accounts_overview')); } catch (e) {}
@@ -375,14 +367,14 @@ export default {
 			const rows = [];
 			groups.forEach((grp) => {
 				const accounts = grp.accounts || [];
-				if (accounts.length === 0) { rows.push({ provider: grp.model || '—', tier: grp.tier || grp.model || '—', region: grp.region || '—', cost: grp.cost || 0, connected: false }); return; }
+				if (accounts.length === 0) { rows.push({ provider: grp.model || '—', tier: grp.tier || grp.model || '—', region: grp.region || '—', cost: grp.cost || 0, connected: false, people: [] }); return; }
 				accounts.forEach((acc) => rows.push({
 					provider: acc.account_label || acc.provider || grp.model || '—',
 					tier: acc.serve_as_model || acc.tier || grp.tier || grp.model || '—',
 					region: acc.region || '—',
 					cost: acc.spend_to_date != null ? acc.spend_to_date : acc.cost != null ? acc.cost : 0,
 					connected: acc.connected != null ? acc.connected : true,
-					only_for: acc.only_for || '',
+					only_for: acc.only_for || '', people: onlyForPeople(acc.only_for),
 					name: acc.name, label: acc.account_label || '', provider_key: acc.provider,
 					weight: acc.weight, monthly_budget: acc.monthly_budget,
 					only_for_seat: acc.only_for_seat || '', more_seats: acc.more_seats || [], modified: acc.modified,

@@ -338,7 +338,7 @@ describe('AiProviders add account: Also for (people)', () => {
 describe('AiProviders table', () => {
 	beforeEach(() => { document.body.innerHTML = ''; calls.log.length = 0; });
 
-	it('shows a lock badge with the person on a locked account in the table', async () => {
+	it('shows the person in the Only for column of a locked account, full email on hover', async () => {
 		calls.handler = (method) => {
 			if (method.endsWith('get_accounts_overview')) {
 				return Promise.resolve({ groups: [{ model: 'claude-opus-own', accounts: [
@@ -350,8 +350,10 @@ describe('AiProviders table', () => {
 		};
 		const w = mount(AiProviders, { attachTo: document.body });
 		await flushPromises();
-		const badges = w.findAll('[data-testid="only-for-badge"]');
-		expect(badges.length).toBe(1);
-		expect(badges[0].text()).toBe('Only for owner@example.com (basher.example)');
+		const cells = w.findAll('[data-testid="only-for"]');
+		expect(cells.length).toBe(1);
+		expect(cells[0].text()).toBe('Owner');
+		expect(cells[0].attributes('title')).toBe('owner@example.com\nSite: basher.example');
+		expect(w.findAll('th').map((t) => t.text())).toContain('Only for');
 	});
 });

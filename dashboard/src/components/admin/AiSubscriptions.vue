@@ -1,9 +1,6 @@
 <template>
 	<div class="space-y-4">
-		<div>
-			<h2 class="text-lg font-semibold">Subscriptions</h2>
-			<p class="text-xs text-gray-500">Per-client AI plans and seat allotment.</p>
-		</div>
+		<p class="text-xs text-gray-500">Per-client AI plans and seat allotment.</p>
 		<div class="rounded-lg border border-gray-200 bg-white p-4">
 			<table class="w-full text-xs">
 				<thead>

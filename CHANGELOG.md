@@ -4,6 +4,16 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 03-12-2026: Providers shows people as short names; the Sanad AI title shows once (0.7.110)
+
+### Changed
+- Admin > Providers, Gateway pool: a token's people move from a long amber pill under the name (every email and site)
+  to an Only for column with short names from the emails, the first two then "+N" ("Marco Maher, Eslamelgogary +2");
+  hovering lists every email and the site once. Rows stay one line high (33 px, render check at 1440 and 1700).
+- Providers, Seats, Subscriptions and Buy seats no longer draw their own heading under the panel's title (it showed
+  "Providers" twice); each keeps its one-line description and button. A vitest guard fails if one of them draws an h1 or
+  h2 again. Tests: providers-people.test.js (8 new); the token test checks the column. 109 admin tests pass.
+
 ## 03-12-2026: Edit and Delete on the Providers page (0.7.109)
 
 ### Changed

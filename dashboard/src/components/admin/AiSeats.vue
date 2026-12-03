@@ -1,10 +1,7 @@
 <template>
 	<div class="space-y-4">
-		<div class="flex items-center justify-between">
-			<div>
-				<h2 class="text-lg font-semibold">AI Seats</h2>
-				<p class="text-xs text-gray-500">Per-user managed AI seats: assign, adjust budget, revoke.</p>
-			</div>
+		<div class="flex items-center justify-between gap-4">
+			<p class="text-xs text-gray-500">Per-user managed AI seats: assign, adjust budget, revoke.</p>
 			<Button variant="solid" @click="openProvision">Provision seat</Button>
 		</div>
 		<div v-if="policiesState !== 'ready' || sites.length" class="space-y-2 rounded-lg border border-gray-200 bg-white p-4">
