@@ -4,6 +4,14 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 04-12-2026: Infrastructure shows one server per machine (0.7.112)
+
+### Fixed
+- A managed host on a Press server's IP (117, press-f1, u4, u5 since 4 Dec) is merged into that server under its Press
+  name: one row with its benches and its containers, the Map button, its security findings on the map, and the
+  "servers are not on the map yet" note no longer counts it. Unit actions and logs on the Press name reach the managed
+  host (`_managed_name`). Badge and the Press filter still say Press.
+
 ## 03-12-2026: Providers, one subscription token serves several models (0.7.111)
 
 ### Changed

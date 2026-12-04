@@ -92,8 +92,8 @@
                 <Button v-if="onMap(node)" class="ml-2 font-sans" :aria-label="__('Open {0} in the map', [node.name])" @click.stop="$emit('map', node.name)" @keydown.enter.stop @keydown.space.stop>{{ __('Map') }}</Button>
               </td>
               <td class="px-3 py-2.5">
-                <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="isManaged(node) ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600'">
-                  {{ isManaged(node) ? 'Managed' : 'Press' }}
+                <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="isPress(node) ? 'bg-gray-100 text-gray-600' : 'bg-blue-50 text-blue-700'">
+                  {{ isPress(node) ? 'Press' : 'Managed' }}
                 </span>
               </td>
               <td class="px-3 py-2.5"><MeterBar v-if="cpuPct(node) != null" :value="cpuPct(node)" /><span v-else class="text-gray-400" :title="HOST_STATS_NOTE">n/a</span></td>
@@ -138,7 +138,7 @@
           <div class="mb-3 flex items-center gap-2">
             <span class="inline-block h-[7px] w-[7px] shrink-0 rounded-full" :class="dotClass(nodeDot(node))" />
             <span class="flex-1 truncate font-mono text-sm font-medium text-gray-900">{{ node.name }}</span>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="isManaged(node) ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600'">{{ isManaged(node) ? 'Managed' : 'Press' }}</span>
+            <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="isPress(node) ? 'bg-gray-100 text-gray-600' : 'bg-blue-50 text-blue-700'">{{ isPress(node) ? 'Press' : 'Managed' }}</span>
           </div>
           <div class="flex flex-col gap-1.5">
             <div class="flex items-center justify-between text-xs text-gray-500"><span>CPU</span><MeterBar v-if="cpuPct(node) != null" :value="cpuPct(node)" /><span v-else class="text-gray-400" :title="HOST_STATS_NOTE">n/a</span></div>
@@ -168,7 +168,7 @@
 <script setup>
 import { ref, computed, reactive, nextTick } from 'vue';
 import { Button, FormControl } from 'frappe-ui';
-import { nodeDot, loadState, isManaged, issues, cpuPct, memPct, diskPct, securityReady, securityIndex, securityCells, securityLine, formatCount } from './infra-derive';
+import { nodeDot, loadState, isManaged, isPress, downCount, managedHealth, cpuPct, memPct, diskPct, securityReady, securityIndex, securityCells, securityLine, formatCount } from './infra-derive';
 import { __ } from './i18n';
 import MeterBar from './MeterBar.vue';
 import ServerChildRows from './ServerChildRows.vue';
@@ -208,7 +208,7 @@ const statusOptions = [{ label: 'All', value: 'all' }, { label: 'Healthy', value
 const typeOptions   = [{ label: 'All', value: 'all' }, { label: 'Docker', value: 'docker' }, { label: 'Plain', value: 'plain' }];
 
 // Counts on the filter buttons (they replaced the four summary tiles)
-const inKind = (n, k) => k === 'all' || (k === 'managed' ? isManaged(n) : !isManaged(n));
+const inKind = (n, k) => k === 'all' || (k === 'managed' ? isManaged(n) : isPress(n));
 const kindCount = (k) => props.nodes.filter((n) => inKind(n, k)).length;
 // Health counts sit inside Source and Runtime, exactly as `filtered` applies them, so a count matches the table
 const inRuntime = (n) => kindSeg.value === 'press' || typeSeg.value === 'all' || n.server_type === typeSeg.value;
@@ -218,7 +218,7 @@ const runtimeCount = (t) => props.nodes.filter((n) => isManaged(n) && n.server_t
 
 const filtered = computed(() => {
   let rows = props.nodes;
-  if (kindSeg.value === 'press')   rows = rows.filter((n) => !isManaged(n));
+  if (kindSeg.value === 'press')   rows = rows.filter(isPress);
   else if (kindSeg.value === 'managed') rows = rows.filter(isManaged);
 
   if (statusSeg.value === 'healthy') rows = rows.filter((n) => nodeDot(n) === 'up');
@@ -285,15 +285,10 @@ function dotClass(dot)  { return DOT_CLASS[dot]  || 'bg-gray-400'; }
 function textClass(dot) { return TEXT_CLASS[dot] || 'text-gray-500'; }
 
 function statusInfo(node) {
-  if (node.health === 'unknown') return { text: 'unreachable', dot: 'unk' };
+  if (node.health === 'unknown') return { text: managedHealth(node) === 'unknown' && isPress(node) && node.press_health !== 'unknown' ? 'containers unreachable' : 'unreachable', dot: 'unk' };
   const l = loadState(node);
   if (l?.lvl === 'crit') return { text: `overloaded ${l.which} ${l.val}%`, dot: 'down' };
-  if (node.health === 'down') {
-    const downCount = isManaged(node)
-      ? issues([node]).length
-      : (node.benches || []).filter((b) => b.health !== 'up').length;
-    return { text: `${downCount} down`, dot: 'down' };
-  }
+  if (node.health === 'down') return { text: `${downCount(node)} down`, dot: 'down' };
   if (l?.lvl === 'high') return { text: `high load ${l.which} ${l.val}%`, dot: 'warn' };
   return { text: 'healthy', dot: 'up' };
 }

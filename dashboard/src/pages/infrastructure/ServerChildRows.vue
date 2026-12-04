@@ -1,8 +1,8 @@
 <template>
   <!-- Rows shown under an expanded server in ServerList: a managed host's containers,
-       or a Press server's benches. Rendered inside the server table's <tbody>. -->
+       and/or a Press server's benches (both when they are one machine). Rendered inside the server table's <tbody>. -->
   <template v-if="isManaged(node)">
-    <tr v-if="node.health === 'unknown'" class="bg-gray-50/60">
+    <tr v-if="managedHealth(node) === 'unknown'" class="bg-gray-50/60">
       <td />
       <td :colspan="6 + extra" class="py-2 pl-8 pr-3 text-xs text-amber-700">This host is unreachable: check the SSH cert / socket-proxy.</td>
     </tr>
@@ -57,7 +57,7 @@
     </tr>
   </template>
 
-  <template v-else>
+  <template v-if="isPress(node)">
     <template v-if="benches.length">
       <tr class="bg-gray-50/60 text-[11px] uppercase tracking-wide text-gray-500">
         <td />
@@ -92,7 +92,7 @@ import { Button } from 'frappe-ui';
 import { toast } from 'vue-sonner';
 import { confirmDialog } from '@/utils/components';
 import StatusBadge from './StatusBadge.vue';
-import { canStart, controllable, isManaged, shortUptime, uDot } from './infra-derive';
+import { canStart, controllable, isManaged, isPress, managedHealth, shortUptime, uDot } from './infra-derive';
 import { unitAction, unitBusy as busy } from './infra-api';
 
 // extra = columns the server table added after Status (ServerList passes it): the last cell of each row spans them

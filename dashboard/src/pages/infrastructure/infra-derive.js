@@ -7,6 +7,8 @@ const STATE_LABEL = { run: 'running', heal: 'healthy', unhealth: 'unhealthy', ac
 const STATE_THEME = { run: 'green', heal: 'green', active: 'green', unhealth: 'orange', stop: 'red', down: 'red', exit2: 'red', dead: 'red', restart: 'orange', pause: 'gray', exit0: 'gray' };
 
 export const isManaged = (n) => n.kind === 'managed';
+// A Press server, also when its managed host (same IP) was merged into it by the tree: it has benches and containers
+export const isPress = (n) => !isManaged(n) || !!n.press;
 const num = (v) => (typeof v === 'number' ? v : null);
 export const cpuPct  = (n) => (isManaged(n) ? num(n.metrics?.cpu)  : num(n.host?.cpu?.used_pct));
 export const memPct  = (n) => (isManaged(n) ? num(n.metrics?.mem)  : num(n.host?.memory?.used_pct));
@@ -15,7 +17,9 @@ export const diskPct = (n) => (isManaged(n) ? num(n.metrics?.disk) : num(n.host?
 // rollup is 'down' from a single down/unknown bench is a service-level issue, not a server outage,
 // so it is not raised as a top-level alarm (it still shows its status in the row).
 export const unreachableServers = (nodes = []) =>
-  nodes.filter((n) => !isManaged(n) && n.health === 'unknown');
+  nodes.filter((n) => isPress(n) && (n.press_health || n.health) === 'unknown');
+// A merged server keeps each side's health: the containers side can be unreachable while its benches answer
+export const managedHealth = (n) => n.managed_health || n.health;
 export function partition(nodes = []) {
   return { servers: nodes.filter((n) => !isManaged(n)), infra: nodes.filter(isManaged) };
 }
@@ -71,6 +75,9 @@ export function issues(infraNodes = []) {
   for (const n of infraNodes) for (const u of n.units || []) if (isDown(u.state)) out.push({ server: n.name, unit: u.name, state: u.state });
   return out;
 }
+// What a server row's "N down" counts: stopped containers plus benches not up (a merged server has both)
+export const downCount = (n) => (isManaged(n) ? issues([n]).length : 0)
+  + (isPress(n) ? (n.benches || []).filter((b) => b.health !== 'up').length : 0);
 export const overloaded = (infraNodes = []) => infraNodes.filter((n) => loadState(n)?.lvl === 'crit');
 export function summary(infraNodes = []) {
   return {

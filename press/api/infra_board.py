@@ -224,8 +224,55 @@ def _overload(m: dict):
 	return "crit" if hi >= 90 else "high" if hi >= 80 else None
 
 
+def _one_per_ip(rows: list, key: str) -> dict:
+	by_ip: dict[str, list] = {}
+	for r in rows:
+		ip = (r.get(key) or "").strip()
+		if ip and not ip.startswith("127.") and ip not in ("::1", "localhost"):
+			by_ip.setdefault(ip, []).append(r["name"])
+	return {ip: names[0] for ip, names in by_ip.items() if len(names) == 1}
+
+
+def _twins() -> dict:
+	"""Press server name -> managed host name, for machines that are both: exactly one Active Press server and exactly
+	one registered (not Pending) managed host on the same public IP. Anything ambiguous stays two separate nodes."""
+	servers = _one_per_ip(frappe.get_all("Server", filters={"status": "Active"}, fields=["name", "ip"]), "ip")
+	hosts = _one_per_ip(frappe.get_all(
+		"Managed Host", filters={"status": ["!=", "Pending"]}, fields=["name", "ssh_host"]), "ssh_host")
+	return {servers[ip]: hosts[ip] for ip in servers.keys() & hosts.keys()}
+
+
+HEALTH_RANK = {"up": 0, "unknown": 1, "down": 2}
+
+
+def _merge_into_press(press: dict, managed: dict) -> None:
+	"""One server per machine: a managed host on a Press server's IP joins that server's node, under the Press name
+	(the name its security rows use), keeping the benches and adding the containers. Each side keeps its own health
+	(press_health, managed_health) so an unreachable side still says so; `health` is the worse of the two."""
+	for k in ("kind", "server_type", "units", "last_error", "telephony"):
+		if k in managed:
+			press[k] = managed[k]
+	probe = press.get("host") or {}
+	from_press = {k: (probe.get(p) or {}).get("used_pct") for k, p in (("cpu", "cpu"), ("mem", "memory"), ("disk", "disk"))}
+	metrics = dict(managed.get("metrics") or {})
+	for k, v in from_press.items():
+		# an unreachable sidecar reports zeros, not readings; a failed stats probe reports None
+		if managed["health"] == "unknown" or metrics.get(k) is None:
+			metrics[k] = v
+	overload = _overload(metrics)
+	health = max(press.get("health", "up"), managed["health"], key=lambda h: HEALTH_RANK.get(h, 1))
+	if overload == "crit" and health == "up":  # a Press probe reading can make the load critical: dot and text agree
+		health = "down"
+	press.update(
+		press=True, managed_host=managed["name"], metrics=metrics, overload=overload,
+		press_health=press.get("health", "up"), managed_health=managed["health"], health=health,
+	)
+
+
 def _build_tree() -> dict:
 	servers = _press_servers()
+	press_nodes = {s["name"]: s for s in servers}
+	press_of_host = {h: s for s, h in _twins().items()}
 	for h in _managed_hosts():
 		en = _enumerate_managed(h)
 		units = en["units"]
@@ -242,7 +289,11 @@ def _build_tree() -> dict:
 		tele = _telephony_for(h.host_name)
 		if tele is not None:
 			node["telephony"] = tele
-		servers.append(node)
+		twin = press_nodes.get(press_of_host.get(h.host_name))
+		if twin:
+			_merge_into_press(twin, node)
+		else:
+			servers.append(node)
 	return {"servers": servers}
 
 
@@ -284,6 +335,14 @@ def warm_infra_tree():
 	frappe.cache().set_value(CACHE_KEY, json.dumps(tree), expires_in_sec=CACHE_TTL)
 
 
+def _managed_name(host: str) -> str:
+	"""The Managed Host behind a node name: its own name, or the one the tree merged into that Press server (_twins,
+	so actions and the page always agree on which machine a name means)."""
+	if frappe.db.exists("Managed Host", host):
+		return host
+	return _twins().get(host, host)
+
+
 def _managed_doc(host_name: str):
 	return _attach_cert(frappe.get_doc("Managed Host", host_name))
 
@@ -296,6 +355,7 @@ def host_unit_action(host: str, unit_id: str, action: str) -> dict:
 	frappe.only_for("System Manager")
 	from press.infra.adapters.base import get_adapter, log_infra_action
 
+	host = _managed_name(host)
 	try:
 		doc = _managed_doc(host)
 		res = get_adapter(doc).control(doc, unit_id, action)
@@ -314,6 +374,7 @@ def get_host_log(host: str, unit_id: str, tail: int = 200) -> list:
 	frappe.only_for("System Manager")
 	from press.infra.adapters.base import get_adapter, log_infra_action
 
+	host = _managed_name(host)
 	try:
 		doc = _managed_doc(host)
 		lines = get_adapter(doc).logs(doc, unit_id, tail=tail)
@@ -424,6 +485,7 @@ def test_connection(host) -> dict:
 	frappe.only_for("System Manager")
 	from press.infra.adapters.base import get_adapter, log_infra_action
 
+	host = _managed_name(host)
 	doc = _managed_doc(host)  # attaches a fresh short-TTL cert
 	out = {"ssh_ok": False, "docker_ok": False, "containers": 0}
 	try:

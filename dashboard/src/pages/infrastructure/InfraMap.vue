@@ -43,7 +43,7 @@
         <div v-for="i in 3" :key="i" class="h-24 w-64 animate-pulse rounded-md bg-gray-200" />
       </div>
       <div v-else-if="!stacks.length" class="p-6 text-sm text-gray-600">
-        {{ host.health === 'unknown' ? __('{0} could not be read: {1}', [host.name, host.last_error || __('no answer')]) : __('No containers on {0}', [host.name]) }}
+        {{ managedHealth(host) === 'unknown' ? __('{0} could not be read: {1}', [host.name, host.last_error || __('no answer')]) : __('No containers on {0}', [host.name]) }}
       </div>
       <div v-else-if="q && !found" class="p-6 text-sm text-gray-600">{{ __('Nothing on {0} matches "{1}"', [host.name, query.trim()]) }}</div>
 
@@ -136,6 +136,7 @@ import {
   BOX, BOX_W, NODE_W, NODE_H, mapHosts, stacksOf, sharedNetworks, stackState, runningCount, webs, shortImage, netLabel,
   placeLine, rowHit, matches, boxHeight, layout, edges, rankHosts,
 } from './infra-map';
+import { managedHealth } from './infra-derive';
 import InfraMapDetails from './InfraMapDetails.vue';
 import InfraServerPicker from './InfraServerPicker.vue';
 
