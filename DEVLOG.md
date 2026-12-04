@@ -1,5 +1,17 @@
 # Press Fork Dev Log
 
+### Session 32 - 2026-12-04: every server on the Infrastructure map, one server per machine (0.7.112)
+**What we did:** 7 more servers registered as managed Docker hosts (sidecar kit and scripts in sanadeoi-infra
+`managed-host/`), so the map holds all 9. The 4 Press servers then showed twice, so `_build_tree` merges a managed host
+into the Press server with the same IP (`_twins`: exactly one Active Server and one non-Pending Managed Host on a
+non-loopback IP), under the Press name the security rows use; `_managed_name` maps that name back for unit actions, logs
+and test_connection. Dashboard: `isPress`, `downCount`, `managedHealth`. PR #137, deployed with press-ops
+`scripts/server-security-2026-11-30/07_deploy_07112.sh`.
+**Decisions:** keep the Press name (findings match without a lookup); each side keeps its health; meters fall back to
+the Press probe. An independent review found 9 issues and a re-check 3 more; all fixed before the merge.
+**Trap:** `supervisorctl restart frappe-bench-workers:` stopped the scheduler 11 minutes while one long job finished; the
+deploy script now restarts one program at a time. Tests run without a bench: `~/docs/scripts/press/run_infra_board_tests.py`.
+
 ### Session 31 - 2026-12-03/04: Admin > Providers, Edit and Delete, short names, one token several models (0.7.109 to 0.7.111)
 
 **What we did:**
