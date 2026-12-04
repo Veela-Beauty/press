@@ -54,6 +54,7 @@
   "merge_all_rq_queues",
   "merge_default_and_short_rq_queues",
   "use_rq_workerpool",
+  "sleep_when_idle",
   "saas_tab",
   "saas_bench",
   "column_break_26",
@@ -342,6 +343,13 @@
   },
   {
    "default": "0",
+   "description": "After 30 minutes with no visits, background jobs stop until the next visit. Scheduled jobs run every 6 hours.",
+   "fieldname": "sleep_when_idle",
+   "fieldtype": "Check",
+   "label": "Sleep When Idle"
+  },
+  {
+   "default": "0",
    "description": "Uses Bench get-app cache for faster image builds. Can be used only if Bench version is 5.22.1 or later.",
    "fieldname": "use_app_cache",
    "fieldtype": "Check",
@@ -392,7 +400,7 @@
   }
  ],
  "links": [],
- "modified": "2025-11-02 15:12:26.835798",
+ "modified": "2026-12-04 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Press",
  "name": "Release Group",

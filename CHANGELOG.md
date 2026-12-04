@@ -4,6 +4,18 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 04-12-2026: Benches can sleep when idle (0.7.114)
+
+### Added
+- Release Group: "Sleep When Idle" box (Press desk, off by default). Ticked, every bench of the group gets
+  `sleep_when_idle` in its config.json, and the agent's `bench_sleep` cron (press-agent `feat/bench-sleep`,
+  `agent setup bench-sleep`) stops its background workers after 30 minutes with no visits and an empty queue. The site
+  keeps answering at once; a visit or a waiting job starts the workers within a minute, and they wake for 10 minutes
+  every 6 hours so scheduled jobs run. Unticking wakes the benches for good. No container restarts.
+- The flag lives in the group's `bench_config` and is written again on every save (`release_group/bench_sleep.py`),
+  because the dashboard's config save rewrites `bench_config` with `http_timeout` only.
+- Measured on press-f1 (4 Dec): 32 of 43 benches idle an hour or more; about 3 GB RAM and 4 GB swap to free.
+
 ## 04-12-2026: A finished create-site job no longer shows as down (0.7.113)
 
 ### Fixed
