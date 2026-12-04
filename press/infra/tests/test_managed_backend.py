@@ -283,6 +283,23 @@ class TestSshDocker(FrappeTestCase):
 			out = ad.enumerate(self._host())
 		self.assertEqual(out["units"][0]["state"], "exit2")
 
+	def test_an_exited_create_site_is_a_finished_job(self):
+		from press.infra.adapters.ssh_docker import SshDockerAdapter
+		ad = SshDockerAdapter()
+		svc = {"com.docker.compose.service": "create-site"}
+		api_list = [
+			{"Id": "a" * 64, "Names": ["/erpnext-create-site-roselineprod"], "State": "exited", "Status": "Exited (1) 6 days ago"},
+			{"Id": "b" * 64, "Names": ["/qa-erpnext-create-site"], "State": "exited", "Status": "Exited (0) 2 days ago"},
+			{"Id": "c" * 64, "Names": ["/site-setup"], "Labels": svc, "State": "exited", "Status": "Exited (1) 1h ago"},
+			{"Id": "d" * 64, "Names": ["/erpnext-create-site"], "State": "running", "Status": "Up 5 seconds"},
+			{"Id": "e" * 64, "Names": ["/erpnext-frontend-roselineprod-stag"], "State": "exited", "Status": "Exited (137) 6 days ago"},
+			{"Id": "f" * 64, "Names": ["/erpnext-recreate-sites"], "State": "exited", "Status": "Exited (1) 1h ago"},
+			{"Id": "0" * 64, "Names": ["/erpnext-configurator"], "State": "exited", "Status": "Exited (2) 1h ago"},
+		]
+		with patch.object(ad, "_api", return_value=api_list):
+			out = ad.enumerate(self._host())
+		self.assertEqual([u["state"] for u in out["units"]], ["job", "job", "job", "run", "exit2", "exit2", "exit2"])
+
 	def test_state_restarting(self):
 		from press.infra.adapters.ssh_docker import SshDockerAdapter
 		ad = SshDockerAdapter()

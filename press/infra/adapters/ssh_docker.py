@@ -32,6 +32,9 @@ _MAP_LABEL = re.compile(
 # Host(`a`) and Traefik v2's Host(`a`, `b`), never a negated !Host(...); only plain host names become links
 _HOST_RULE = re.compile(r"(?<!!)Host\(([^)]*)\)")
 _HOST_NAME = re.compile(r"\A[A-Za-z0-9*][A-Za-z0-9*.-]*\Z")
+# frappe_docker's create-site runs once when the stack starts and exits; on every later start it exits 1 because the
+# site already exists, so an exited create-site is a finished job, not a service that is down
+_ONE_TIME_JOB = re.compile(r"(?:\A|[-_])create[-_]site(?:[-_]|\Z)")
 
 
 def _runs(nums) -> list:
@@ -128,6 +131,9 @@ class SshDockerAdapter(Adapter):
 				return "heal"
 			return "run"
 		if state == "exited":
+			names = ((c.get("Labels") or {}).get("com.docker.compose.service") or "", *(c.get("Names") or []))
+			if any(_ONE_TIME_JOB.search(n.lstrip("/")) for n in names):
+				return "job"
 			m = re.search(r"Exited \((\d+)\)", status)
 			code = int(m.group(1)) if m else 0
 			return "exit0" if code == 0 else "exit2"

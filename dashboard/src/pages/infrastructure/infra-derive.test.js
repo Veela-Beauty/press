@@ -49,6 +49,7 @@ describe('unit helpers', () => {
   it('isDown covers stop/exit2/down', () => { expect(d.isDown('stop')).toBe(true); expect(d.isDown('exit2')).toBe(true); expect(d.isDown('down')).toBe(true); expect(d.isDown('run')).toBe(false); });
   it('uDot maps run/heal/active->up, exit0->unk, else down', () => { expect(d.uDot('run')).toBe('up'); expect(d.uDot('active')).toBe('up'); expect(d.uDot('exit0')).toBe('unk'); expect(d.uDot('stop')).toBe('down'); });
   it('stateLabel + theme', () => { expect(d.stateLabel('exit2')).toBe('exited (non-zero)'); expect(d.stateTheme('run')).toBe('green'); expect(d.stateTheme('stop')).toBe('red'); expect(d.stateTheme('exit0')).toBe('gray'); });
+  it('a finished job is grey, not down, and can be started again', () => { expect(d.isDown('job')).toBe(false); expect(d.uDot('job')).toBe('unk'); expect(d.stateLabel('job')).toBe('job finished'); expect(d.stateTheme('job')).toBe('gray'); expect(d.canStart('job')).toBe(true); expect(d.issues([{ kind: 'managed', name: 'h', units: [{ name: 'erpnext-create-site', state: 'job' }] }])).toEqual([]); });
   it('controllable only for docker units with _id', () => { expect(d.controllable({ kind: 'container', _id: 'a'.repeat(64) })).toBe(true); expect(d.controllable({ kind: 'systemd' })).toBe(false); });
 });
 describe('triage', () => {
