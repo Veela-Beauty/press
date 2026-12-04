@@ -185,8 +185,12 @@ doc_events = {
 		"on_update": "press.press.doctype.storage_integration_subscription.storage_integration_subscription.create_after_insert",
 	},
 	"Release Group": {
-		"validate": "press.press.doctype.team.team_quota_enforcement.check_bench_quota",
+		"validate": [
+			"press.press.doctype.team.team_quota_enforcement.check_bench_quota",
+			"press.press.doctype.release_group.bench_sleep.sync_sleep_flag",
+		],
 		"after_insert": "press.press.doctype.press_role.press_role.create_user_resource",
+		"on_update": "press.press.doctype.release_group.bench_sleep.push_sleep_flag",
 	},
 	"Server": {
 		"after_insert": [
