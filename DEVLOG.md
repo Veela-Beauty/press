@@ -1,5 +1,17 @@
 # Press Fork Dev Log
 
+### Session 33 - 2026-12-04: an exited create-site is a finished job, not down (0.7.113)
+**What we did:** frappe_docker's `create-site` exits 1 on every later start because the site exists, so Infrastructure
+showed it red and turned veela-prod and lipton-prod-104 down. `ssh_docker.py` now returns state `job` for an exited
+container whose compose service or name is create-site; the dashboard shows it grey ("job finished"), outside every down
+count, Start kept. PR #139, deployed with press-ops `scripts/server-security-2026-11-30/08_deploy_07113.sh` (tree check:
+both hosts up). The owner also had 47 parked containers removed on the hosts, so the down list now shows real faults.
+**Decisions:** only create-site: a configurator or migration that exits with an error stays red. No "Stopped on purpose"
+button: what is stopped on purpose lives in NetBox (owner's rule, 28 Nov).
+**Watch out:** `test_get_infra_tree_uses_cache_on_second_call` fails on cloudflare-dns before this change too (0 calls
+counted, 1 expected). Adapter tests now run without a bench too:
+`run_infra_board_tests.py <repo> infra.tests.test_managed_backend:TestSshDocker`.
+
 ### Session 32 - 2026-12-04: every server on the Infrastructure map, one server per machine (0.7.112)
 **What we did:** 7 more servers registered as managed Docker hosts (sidecar kit and scripts in sanadeoi-infra
 `managed-host/`), so the map holds all 9. The 4 Press servers then showed twice, so `_build_tree` merges a managed host
