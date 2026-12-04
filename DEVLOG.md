@@ -1,5 +1,27 @@
 # Press Fork Dev Log
 
+### Session 31 - 2026-12-03/04: Admin > Providers, Edit and Delete, short names, one token several models (0.7.109 to 0.7.111)
+
+**What we did:**
+- **0.7.109 (PR #133, with cc 0.6.2):** Edit and Delete on Gateway pool rows. Deployed 3 Dec.
+- **0.7.110 (PR #134):** the "Only for" column shows short names (two, then +N, every email on hover); the Sanad AI
+  panels show their title once. Deployed 3 Dec.
+- **0.7.111 (PR #135, with cc 0.7.0):** for a Claude subscription token, "Only for" and "Serves as" are tick lists; one
+  token row serves several models; a model held for other people blocks Save. Overlay prototype approved first:
+  `~/docs/prototypes/press/providers-multi-model/`. Deployed 4 Dec, exit 0.
+
+**Files:** `dashboard/src/components/admin/AiProviders.vue`, `policies-derive.js` (`heldModels`, `catalogOrder`), three
+admin test files (112 pass). Deploy scripts and output: press-ops `scripts/providers-edit-2026-12-03/`,
+`scripts/providers-models-2026-12-04/`.
+
+**Watch out:**
+- `gh pr view N` in this repo read upstream frappe/press (the `upstream` remote wins). Fixed with
+  `gh repo set-default Veela-Beauty/press` (4 Dec); in a fresh clone pass `-R Veela-Beauty/press`.
+- A guest call to a whitelisted method answers 401 here, not 403.
+
+**Open:**
+- The Add account clicks on the live page (Gate 8): needs an admin sign-in in a headless browser on production; ask first.
+
 ### Session 30 - 2026-11-27 (afternoon): test account, owner login, share user to HR, press-ctrl disk
 
 **What we did:**
