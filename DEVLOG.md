@@ -1,5 +1,17 @@
 # Press Fork Dev Log
 
+### Session 34 - 2026-12-04: benches sleep when idle (0.7.114, with press-agent feat/bench-sleep)
+**What we did:** measured all four app servers read-only (press-ops `scripts/bench-sleep-2026-12-04/`): no memory
+pressure anywhere; press-f1 has 32 of 43 benches idle an hour or more, about 3 GB RAM + 4 GB swap to free. Built the
+light level: a Release Group "Sleep When Idle" box (`release_group/bench_sleep.py` hooks, controllers untouched) and an
+agent cron (`agent/bench_sleep.py`, `agent setup bench-sleep`) that stops `frappe-bench-workers:` after 30 idle minutes
+and starts it on a visit, a waiting job, the box unticked, or every 6 hours for 10 minutes. Plan:
+`~/docs/plans/2026-12-04-press-bench-sleep.md`.
+**Decisions:** workers only, never the container (a stopped container fails Press jobs, and `archive_broken_benches`
+archives Broken benches hourly); the flag on the Release Group, not the Bench (a deploy makes a new Bench record).
+**Trap:** Frappe 15.114 runs the scheduler inside the worker pool; `bench schedule` shows EXITED on 34 benches by design.
+Not deployed yet.
+
 ### Session 33 - 2026-12-04: an exited create-site is a finished job, not down (0.7.113)
 **What we did:** frappe_docker's `create-site` exits 1 on every later start because the site exists, so Infrastructure
 showed it red and turned veela-prod and lipton-prod-104 down. `ssh_docker.py` now returns state `job` for an exited
