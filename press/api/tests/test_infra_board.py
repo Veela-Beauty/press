@@ -349,7 +349,7 @@ class TestOneServerPerMachine(FrappeTestCase):
 	PRESS = "u4-default.sandbox.mvpstorm.com"
 
 	def _tree(
-		self, press_health="up", managed_status="Active", reach="ok", twins=None, metrics=None, probe=None
+		self, press_health="up", managed_status="Active", reach="ok", twins=None, metrics=None, probe=None, units=None
 	):
 		from press.api import infra_board
 
@@ -370,7 +370,7 @@ class TestOneServerPerMachine(FrappeTestCase):
 			last_error=None,
 		)
 		en = {
-			"units": [{"kind": "container", "name": "web", "state": "run"}],
+			"units": units or [{"kind": "container", "name": "web", "state": "run"}],
 			"metrics": metrics or {"cpu": 1, "mem": 1, "disk": 1, "req": 0},
 			"reach": reach,
 		}
@@ -414,6 +414,13 @@ class TestOneServerPerMachine(FrappeTestCase):
 		node = self._tree(press_health="down")[0]
 		self.assertEqual((node["health"], node["managed_health"]), ("down", "up"))
 		self.assertEqual(self._tree()[0]["health"], "up")
+
+	def test_a_finished_job_does_not_turn_the_host_down(self):
+		web = {"kind": "container", "name": "web", "state": "run"}
+		job = {"kind": "container", "name": "erpnext-create-site", "state": "job"}
+		self.assertEqual(self._tree(twins={}, units=[web, job])[1]["health"], "up")
+		crashed = {"kind": "container", "name": "erpnext-frontend", "state": "exit2"}
+		self.assertEqual(self._tree(twins={}, units=[web, job, crashed])[1]["health"], "down")
 
 	def test_meters_fall_back_to_the_press_probe(self):
 		probe = {"cpu": {"used_pct": 40}, "memory": {"used_pct": 60}, "disk": {"used_pct": 95}}

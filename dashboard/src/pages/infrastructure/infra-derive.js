@@ -3,8 +3,8 @@ import { __ } from './i18n';
 
 const DOWN_STATES = new Set(['stop', 'exit2', 'down']);
 const UP_STATES = new Set(['run', 'heal', 'active']);
-const STATE_LABEL = { run: 'running', heal: 'healthy', unhealth: 'unhealthy', active: 'active', stop: 'stopped', down: 'down', exit0: 'exited (0)', exit2: 'exited (non-zero)', restart: 'restarting', dead: 'dead', pause: 'paused' };
-const STATE_THEME = { run: 'green', heal: 'green', active: 'green', unhealth: 'orange', stop: 'red', down: 'red', exit2: 'red', dead: 'red', restart: 'orange', pause: 'gray', exit0: 'gray' };
+const STATE_LABEL = { run: 'running', heal: 'healthy', unhealth: 'unhealthy', active: 'active', stop: 'stopped', down: 'down', exit0: 'exited (0)', exit2: 'exited (non-zero)', job: 'job finished', restart: 'restarting', dead: 'dead', pause: 'paused' };
+const STATE_THEME = { run: 'green', heal: 'green', active: 'green', unhealth: 'orange', stop: 'red', down: 'red', exit2: 'red', dead: 'red', restart: 'orange', pause: 'gray', exit0: 'gray', job: 'gray' };
 
 export const isManaged = (n) => n.kind === 'managed';
 // A Press server, also when its managed host (same IP) was merged into it by the tree: it has benches and containers
@@ -42,13 +42,13 @@ export function loadState(n) {
   return hit;
 }
 export const isDown = (s) => DOWN_STATES.has(s);
-export const uDot = (s) => (UP_STATES.has(s) ? 'up' : s === 'exit0' ? 'unk' : 'down');
+export const uDot = (s) => (UP_STATES.has(s) ? 'up' : s === 'exit0' || s === 'job' ? 'unk' : 'down');
 export const stateLabel = (s) => STATE_LABEL[s] || s;
 export const stateTheme = (s) => STATE_THEME[s] || 'gray';
 export const controllable = (u) => u.kind === 'container' && !!u._id;
 // States where the container is not running, so the row offers Start instead of Restart / Stop.
 // Not 'dead': Docker refuses to start a dead container.
-const STARTABLE = new Set(['stop', 'exit0', 'exit2', 'down']);
+const STARTABLE = new Set(['stop', 'exit0', 'exit2', 'down', 'job']);
 export const canStart = (s) => STARTABLE.has(s);
 
 const SPAN_UNIT = { second: 's', minute: 'm', hour: 'h', day: 'd', week: 'w', month: 'mo', year: 'y' };

@@ -4,6 +4,14 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 04-12-2026: A finished create-site job no longer shows as down (0.7.113)
+
+### Fixed
+- frappe_docker's create-site container runs once and exits; on every later start it exits 1 because the site already
+  exists. Infrastructure showed it as "exited (non-zero)", listed it under Needs attention and turned its host down
+  (veela-prod, lipton-prod-104). An exited create-site is now "job finished" in grey: it no longer counts as down and
+  can still be started. A configurator or migration that exits with an error stays red.
+
 ## 04-12-2026: Infrastructure shows one server per machine (0.7.112)
 
 ### Fixed
