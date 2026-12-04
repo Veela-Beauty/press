@@ -117,7 +117,7 @@ describe('AiProviders add account: the guide', () => {
 		expect(field(w, 'API key').exists()).toBe(true);
 		expect(field(w, 'Weight').exists()).toBe(true);
 		expect(field(w, 'Monthly budget (USD)').exists()).toBe(true);
-		expect(field(w, 'Only for (person)').exists()).toBe(false);
+		expect(w.find('[data-testid="people"]').exists()).toBe(false);
 		expect(w.text()).toContain('2 gets twice as many as 1.');
 		expect(w.text()).toContain('It does not stop requests.');
 	});
@@ -125,16 +125,20 @@ describe('AiProviders add account: the guide', () => {
 
 describe('AiProviders add account: the subscription token flow', () => {
 	beforeEach(() => { document.body.innerHTML = ''; calls.log.length = 0; globalThis.__toastErr = undefined; });
+	const people = (w) => w.find('[data-testid="people"]').findAll('input[type="checkbox"]');
+	const serves = (w) => w.find('[data-testid="serves"]').findAll('input[type="checkbox"]');
 
-	it('names the field, shows the person with the live seats, picks the model, hides Weight and budget', async () => {
+	it('names the field, lists the live people, ticks every model, hides Weight and budget', async () => {
 		const w = await open();
 		await choose(w, 'claude_token');
 		expect(field(w, 'Subscription token').exists()).toBe(true);
 		expect(field(w, 'API key').exists()).toBe(false);
-		expect(field(w, 'Only for (person)').findAll('option').map((o) => o.text())).toEqual(['Choose a person', 'owner@example.com (basher.example)', 'ana@example.com (basher.example)', 'ben@example.com (basher.example)']);
-		expect(field(w, 'Only for (person)').element.value).toBe('__none__');
-		expect(field(w, 'Serve as model').findAll('option').map((o) => o.text())).toEqual(['claude-opus-own', 'claude-sonnet-own', 'claude-haiku-own']);
-		expect(field(w, 'Serve as model').element.value).toBe('claude-opus-own');
+		expect(people(w).map((b) => b.element.value)).toEqual(['AGSEAT-00001', 'AGSEAT-00002', 'AGSEAT-00003']);
+		expect(people(w).some((b) => b.element.checked)).toBe(false);
+		expect(serves(w).map((b) => [b.element.value, b.element.checked])).toEqual([
+			['claude-opus-own', true], ['claude-sonnet-own', true], ['claude-haiku-own', true],
+		]);
+		expect(field(w, 'Serve as model').exists()).toBe(false);
 		expect(field(w, 'Weight').exists()).toBe(false);
 		expect(field(w, 'Monthly budget (USD)').exists()).toBe(false);
 	});
@@ -163,15 +167,17 @@ describe('AiProviders add account: the subscription token flow', () => {
 		expect(field(w, 'Subscription token').element.value).toBe('');
 	});
 
-	it('sends the person and the mapped model with a token, and no person with an API key', async () => {
+	it('sends the ticked people and models with a token, and neither with an API key', async () => {
 		const w = await open();
 		await choose(w, 'claude_token');
 		await field(w, 'Subscription token').setValue('sk-ant-oat01-xyz');
-		await field(w, 'Only for (person)').setValue('AGSEAT-00001');
+		await people(w)[0].setValue(true);
+		await serves(w)[2].setValue(false);
 		await button(w, 'Test & connect').trigger('click');
 		await flushPromises();
 		const sent = calls.log.find(([m]) => m.endsWith('connect_account'))[1];
-		expect(sent).toMatchObject({ provider: 'claude_token', only_for_seat: 'AGSEAT-00001', serve_as_model: 'claude-opus-own' });
+		expect(sent).toMatchObject({ provider: 'claude_token', only_for_seat: 'AGSEAT-00001', more_seats: [],
+			serve_as_model: 'claude-opus-own', serve_as_models: ['claude-opus-own', 'claude-sonnet-own'] });
 		calls.log.length = 0;
 		await button(w, 'Add account').trigger('click');
 		await flushPromises();
@@ -180,11 +186,12 @@ describe('AiProviders add account: the subscription token flow', () => {
 		await button(w, 'Test & connect').trigger('click');
 		await flushPromises();
 		const api = calls.log.find(([m]) => m.endsWith('connect_account'))[1];
-		expect(api.provider).toBe('anthropic');
+		expect(api).toMatchObject({ provider: 'anthropic', serve_as_model: 'claude-sonnet' });
 		expect(api.only_for_seat).toBeUndefined();
+		expect(api.serve_as_models).toBeUndefined();
 	});
 
-	it('a token without a person is not sent', async () => {
+	it('a token without a person or without a model is not sent', async () => {
 		const errors = [];
 		globalThis.__toastErr = (m) => errors.push(m);
 		const w = await open();
@@ -193,8 +200,36 @@ describe('AiProviders add account: the subscription token flow', () => {
 		await flushPromises();
 		await button(w, 'Test & connect').trigger('click');
 		await flushPromises();
+		expect(errors.join(' ')).toContain('Only for');
+		await people(w)[0].setValue(true);
+		for (const box of serves(w)) await box.setValue(false);
+		await button(w, 'Test & connect').trigger('click');
+		await flushPromises();
+		expect(errors.join(' ')).toContain('Serves as');
 		expect(calls.log.some(([m]) => m.endsWith('connect_account'))).toBe(false);
-		expect(errors.join(' ')).toContain('Only for (person)');
+	});
+
+	it('says under a tick when another account serves that model for other people, and keeps Save off', async () => {
+		calls.handler = (method) => (method.endsWith('get_accounts_overview')
+			? Promise.resolve({ groups: [{ model: 'claude-sonnet-own', accounts: [{ name: 'AGACCT-00001', account_label: 'Ana Max',
+				serve_as_model: 'claude-sonnet-own', serves: ['claude-sonnet-own'], enabled: 1, only_for_seat: 'AGSEAT-00002', more_seats: [] }] }] })
+			: handler(method));
+		const w = mount(AiProviders, { attachTo: document.body });
+		await flushPromises();
+		await button(w, 'Add account').trigger('click');
+		await flushPromises();
+		await choose(w, 'claude_token');
+		await field(w, 'Subscription token').setValue('sk-ant-oat01-xyz');
+		const box = w.find('[data-testid="serves"]');
+		expect(box.text()).not.toContain('serves it for other people');
+		await people(w)[0].setValue(true);
+		expect(box.text()).toContain('Ana Max serves it for other people. Untick it.');
+		expect(button(w, 'Test & connect').attributes('disabled')).toBeDefined();
+		await serves(w)[1].setValue(false);
+		expect(button(w, 'Test & connect').attributes('disabled')).toBeUndefined();
+		await people(w)[0].setValue(false);
+		await people(w)[1].setValue(true);
+		expect(box.text()).not.toContain('serves it for other people');
 	});
 });
 
@@ -202,12 +237,13 @@ describe('AiProviders add account: review cases', () => {
 	beforeEach(() => { document.body.innerHTML = ''; calls.log.length = 0; globalThis.__toastErr = undefined; });
 	const seatCalls = () => calls.log.filter(([m]) => m.endsWith('get_governance_overview')).length;
 
-	it('a model name from the token flow never carries over to the API key flow', async () => {
+	it('the models of the token flow never carry over to the API key flow', async () => {
 		const w = await open();
 		await choose(w, 'claude_token');
-		expect(field(w, 'Serve as model').element.value).toBe('claude-opus-own');
+		expect(w.vm.f.serves).toEqual(['claude-opus-own', 'claude-sonnet-own', 'claude-haiku-own']);
 		await choose(w, 'anthropic');
 		expect(field(w, 'Serve as model').element.value).toBe('');
+		expect(w.vm.f.serves).toEqual([]);
 	});
 
 	it('a blank or spaces-only token is not sent', async () => {
@@ -256,65 +292,51 @@ describe('AiProviders add account: review cases', () => {
 	});
 });
 
-describe('AiProviders add account: Also for (people)', () => {
+describe('AiProviders add account: Only for', () => {
 	beforeEach(() => { document.body.innerHTML = ''; calls.log.length = 0; globalThis.__toastErr = undefined; });
-	const block = (w) => w.find('[data-testid="more-people"]');
+	const block = (w) => w.find('[data-testid="people"]');
 	const boxes = (w) => block(w).findAll('input[type="checkbox"]');
 	const tokenFlow = async () => { const w = await open(); await choose(w, 'claude_token'); return w; };
 
-	it('is only in the token flow and starts as None', async () => {
+	it('is only in the token flow, open, and starts with nobody ticked', async () => {
 		const w = await open();
 		expect(block(w).exists()).toBe(false);
 		await choose(w, 'claude_token');
 		expect(block(w).exists()).toBe(true);
-		expect(w.find('[data-testid="more-people-count"]').text()).toBe('None');
+		expect(block(w).find('details').attributes('open')).toBeDefined();
+		expect(w.find('[data-testid="people-count"]').text()).toBe('Choose people');
 	});
 
-	it('lists live people only, never the first person, and narrows with the search', async () => {
+	it('lists live people only and narrows with the search', async () => {
 		const w = await tokenFlow();
 		expect(boxes(w).map((b) => b.element.value)).toEqual(['AGSEAT-00001', 'AGSEAT-00002', 'AGSEAT-00003']);
-		await field(w, 'Only for (person)').setValue('AGSEAT-00001');
-		await flushPromises();
-		expect(boxes(w).map((b) => b.element.value)).toEqual(['AGSEAT-00002', 'AGSEAT-00003']);
 		await block(w).find('[data-testid="people-search"]').setValue('ben');
 		expect(boxes(w).map((b) => b.element.value)).toEqual(['AGSEAT-00003']);
 		await block(w).find('[data-testid="people-search"]').setValue('nobody');
 		expect(block(w).text()).toContain('No one matches.');
 	});
 
-	it('shows the count and sends the ticked people with the account', async () => {
+	it('shows the count and sends the first ticked person first, the others after', async () => {
 		const w = await tokenFlow();
 		await field(w, 'Subscription token').setValue('sk-ant-oat01-xyz');
-		await field(w, 'Only for (person)').setValue('AGSEAT-00001');
-		await flushPromises();
-		await boxes(w)[0].setValue(true);
-		await boxes(w)[1].setValue(true);
-		expect(w.find('[data-testid="more-people-count"]').text()).toBe('2 selected');
+		for (const i of [0, 1, 2]) await boxes(w)[i].setValue(true);
+		expect(w.find('[data-testid="people-count"]').text()).toBe('3 selected');
 		await button(w, 'Test & connect').trigger('click');
 		await flushPromises();
 		const sent = calls.log.find(([m]) => m.endsWith('connect_account'))[1];
 		expect(sent).toMatchObject({ provider: 'claude_token', only_for_seat: 'AGSEAT-00001', more_seats: ['AGSEAT-00002', 'AGSEAT-00003'] });
 	});
 
-	it('makes the first person leave the list when they were already ticked', async () => {
-		const w = await tokenFlow();
-		await boxes(w)[1].setValue(true);
-		expect(w.vm.morePeople).toEqual(['AGSEAT-00002']);
-		await field(w, 'Only for (person)').setValue('AGSEAT-00002');
-		await flushPromises();
-		expect(w.vm.morePeople).toEqual([]);
-	});
-
 	it('forgets the people on a provider switch and when the dialog closes', async () => {
 		const w = await tokenFlow();
 		await boxes(w)[0].setValue(true);
 		await choose(w, 'anthropic');
-		expect(w.vm.morePeople).toEqual([]);
+		expect(w.vm.people).toEqual([]);
 		await choose(w, 'claude_token');
 		await boxes(w)[0].setValue(true);
 		await button(w, 'Cancel').trigger('click');
 		await flushPromises();
-		expect(w.vm.morePeople).toEqual([]);
+		expect(w.vm.people).toEqual([]);
 		expect(w.vm.peopleQuery).toBe('');
 	});
 
@@ -327,10 +349,10 @@ describe('AiProviders add account: Also for (people)', () => {
 		expect(calls.log.find(([m]) => m.endsWith('connect_account'))[1].more_seats).toBeUndefined();
 	});
 
-	it('gives the optional field a label and a hint that names the risk', async () => {
+	it('gives the field a label and a hint that says the plan is shared', async () => {
 		const w = await tokenFlow();
-		expect(block(w).find('#more-people-label').text()).toBe('Also for (people)');
-		expect(block(w).find('#more-people-hint').text()).toContain('you take that risk');
+		expect(block(w).find('#people-label').text()).toBe('Only for');
+		expect(block(w).find('#people-hint').text()).toContain('Everyone ticked shares the plan');
 		expect(block(w).find('[data-testid="people-search"]').attributes('aria-label')).toBe('Search people');
 	});
 });
@@ -355,5 +377,17 @@ describe('AiProviders table', () => {
 		expect(cells[0].text()).toBe('Owner');
 		expect(cells[0].attributes('title')).toBe('owner@example.com\nSite: basher.example');
 		expect(w.findAll('th').map((t) => t.text())).toContain('Only for');
+	});
+
+	it('lists every model of a token on one row', async () => {
+		calls.handler = (method) => (method.endsWith('get_accounts_overview')
+			? Promise.resolve({ groups: [{ model: 'claude-opus-own', accounts: [{ name: 'AGACCT-00001', account_label: 'Claude Max',
+				serve_as_model: 'claude-opus-own', serves: ['claude-opus-own', 'claude-sonnet-own'], connected: true, spend_to_date: 4.5 }] }] })
+			: handler(method));
+		const w = mount(AiProviders, { attachTo: document.body });
+		await flushPromises();
+		expect(w.find('[data-testid="serves-as"]').findAll('span').map((s) => s.text())).toEqual(['claude-opus-own', 'claude-sonnet-own']);
+		expect(w.findAll('table')[0].findAll('tbody tr').length).toBe(1);
+		expect(w.text()).toContain('$4.50');
 	});
 });

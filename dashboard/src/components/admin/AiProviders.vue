@@ -16,10 +16,10 @@
 					<tr class="border-b border-gray-100 text-left text-gray-500"><th class="py-2">Provider</th><th>Only for</th><th>Serves as</th><th>Region</th><th>Cost MTD</th><th></th></tr>
 				</thead>
 				<tbody>
-					<tr v-for="(p, i) in providers" :key="i" class="border-b border-gray-50">
-						<td class="py-2 text-gray-800">{{ p.provider }}</td>
+					<tr v-for="(p, i) in providers" :key="i" class="border-b border-gray-50 [&>td]:py-2 [&>td]:align-top">
+						<td class="text-gray-800">{{ p.provider }}</td>
 						<td class="text-gray-700"><span v-if="p.people.length" data-testid="only-for" :title="onlyForTitle(p.people)">{{ onlyForShort(p.people) }}</span></td>
-						<td class="font-mono text-gray-500">{{ p.tier }}</td>
+						<td class="font-mono text-gray-500" data-testid="serves-as"><span v-for="m in p.serves" :key="m" class="block">{{ m }}</span></td>
 						<td>{{ p.region || '—' }}</td>
 						<td><span v-if="p.connected" class="font-mono">${{ fmt(p.cost) }}</span><span v-else class="text-gray-400">not connected</span></td>
 						<td class="whitespace-nowrap text-right">
@@ -77,36 +77,46 @@
 						<template v-if="authClass === 'api_key'">
 							<FormControl type="password" :label="secretLabel" v-model="f.token" :placeholder="secretPlaceholder" />
 							<p class="-mt-2 text-xs" :class="flowError ? 'text-red-600' : 'text-gray-500'" aria-live="polite" data-testid="secret-hint">{{ flowError || secretHint }}</p>
-							<template v-if="isTokenFlow">
-								<FormControl type="select" label="Only for (person)" v-model="f.only_for_seat" :options="seatOptions" />
-								<p class="-mt-2 text-xs text-gray-500">The first person. Required.</p>
-								<p v-if="seatsError" class="-mt-2 text-xs text-red-600" role="alert">Could not load the seat list. Close and try again.</p>
-							<div data-testid="more-people">
-								<label id="more-people-label" class="mb-1 block text-xs text-gray-600">Also for (people)</label>
-								<details>
-									<summary id="more-people-summary" style="list-style: none" class="flex h-10 cursor-pointer items-center justify-between rounded border border-gray-300 bg-gray-50 px-3 text-sm" aria-labelledby="more-people-label more-people-count" aria-describedby="more-people-hint">
-										<span id="more-people-count" aria-live="polite" data-testid="more-people-count">{{ morePeople.length ? morePeople.length + ' selected' : 'None' }}</span>
+							<div v-if="isTokenFlow" data-testid="people">
+								<label id="people-label" class="mb-1 block text-xs text-gray-600">Only for</label>
+								<details open>
+									<summary style="list-style: none" class="flex h-10 cursor-pointer items-center justify-between rounded border border-gray-300 bg-gray-50 px-3 text-sm" aria-labelledby="people-label people-count" aria-describedby="people-hint">
+										<span id="people-count" aria-live="polite" data-testid="people-count">{{ people.length ? people.length + ' selected' : 'Choose people' }}</span>
 										<span aria-hidden="true" class="text-[11px] text-gray-400">v</span>
 									</summary>
 									<div class="mt-2 space-y-2 rounded border border-gray-300 bg-gray-50 p-2">
 										<input v-model="peopleQuery" type="search" aria-label="Search people" placeholder="Search people" autocomplete="off" class="h-9 w-full rounded border border-gray-300 bg-white px-3 text-sm" data-testid="people-search" />
-										<div role="group" aria-labelledby="more-people-label" class="max-h-36 overflow-y-auto rounded border border-gray-200 bg-white">
+										<div role="group" aria-labelledby="people-label" class="max-h-48 overflow-y-auto rounded border border-gray-200 bg-white">
 											<label v-for="p in peopleChoices" :key="p.value" class="flex min-h-9 cursor-pointer items-center gap-2 border-t border-gray-200 px-2.5 text-sm first:border-t-0 hover:bg-gray-50">
-												<input v-model="morePeople" type="checkbox" :value="p.value" class="h-4 w-4" />
+												<input v-model="people" type="checkbox" :value="p.value" class="h-4 w-4" />
 												<span>{{ p.label }}</span>
 											</label>
 											<p v-if="!peopleChoices.length" class="p-2.5 text-xs text-gray-500">No one matches.</p>
 										</div>
 									</div>
 								</details>
-								<p id="more-people-hint" class="mt-1 text-xs text-gray-500">Optional. Anthropic allows one person per subscription: you take that risk. Everyone shares the plan’s limits.</p>
+								<p v-if="seatsError" class="mt-1 text-xs text-red-600" role="alert">Could not load the seat list. Close and try again.</p>
+								<p id="people-hint" class="mt-1 text-xs text-gray-500">Tick one person or more. Everyone ticked shares the plan’s limits.</p>
 							</div>
-							</template>
 							<FormControl label="Account label" v-model="f.label" placeholder="e.g. Z.AI #2" />
 							<p class="-mt-2 text-xs text-gray-500">A name for you. Shown in the Providers list.</p>
-							<FormControl v-if="isTokenFlow" type="select" label="Serve as model" v-model="f.serve_as_model" :options="modelOptions" />
-							<FormControl v-else label="Serve as model" v-model="f.serve_as_model" placeholder="glm-4.5-air" />
-							<p class="-mt-2 text-xs text-gray-500">{{ isTokenFlow ? 'The Claude model this token serves. Policies pick the name.' : 'The model name policies pick. The same name on two accounts shares the load.' }}</p>
+							<div v-if="isTokenFlow" data-testid="serves">
+								<label id="serves-label" class="mb-1 block text-xs text-gray-600">Serves as</label>
+								<div role="group" aria-labelledby="serves-label" aria-describedby="serves-hint" class="rounded border border-gray-300 bg-white">
+									<div v-for="o in modelOptions" :key="o.value" class="border-t border-gray-200 first:border-t-0">
+										<label class="flex min-h-9 cursor-pointer items-center gap-2 px-2.5 font-mono text-sm hover:bg-gray-50">
+											<input v-model="f.serves" type="checkbox" :value="o.value" class="h-4 w-4" />
+											<span>{{ o.label }}</span>
+										</label>
+										<p v-if="heldBy[o.value]" class="px-2.5 pb-2 text-xs text-red-600" role="alert">{{ heldBy[o.value] }} serves it for other people. Untick it.</p>
+									</div>
+								</div>
+								<p id="serves-hint" class="mt-1 text-xs text-gray-500">Tick every model this token serves. Policies pick these names.</p>
+							</div>
+							<template v-else>
+								<FormControl label="Serve as model" v-model="f.serve_as_model" placeholder="glm-4.5-air" />
+								<p class="-mt-2 text-xs text-gray-500">The model name policies pick. The same name on two accounts shares the load.</p>
+							</template>
 							<div v-if="!isTokenFlow" class="grid grid-cols-2 gap-3">
 								<div class="space-y-1">
 									<FormControl type="number" label="Weight" v-model="f.weight" placeholder="1" />
@@ -156,7 +166,7 @@
 			</template>
 			<template #actions>
 				<Button v-if="authClass === 'api_key'" @click="show = false">Cancel</Button>
-				<Button v-if="authClass === 'api_key'" variant="solid" :loading="busy.connect" :disabled="!!flowError" :title="flowError || undefined" @click="submitGateway">{{ editing ? 'Save' : 'Test & connect' }}</Button>
+				<Button v-if="authClass === 'api_key'" variant="solid" :loading="busy.connect" :disabled="!!flowError || servesHeld" :title="flowError || undefined" @click="submitGateway">{{ editing ? 'Save' : 'Test & connect' }}</Button>
 				<Button v-else-if="authClass === 'personal_only'" variant="solid" :loading="busy.claude" @click="submitClaude">Link Claude</Button>
 				<Button v-else-if="authClass === 'chatgpt_oauth' && !codex" variant="solid" :loading="busy.codex" @click="startCodex">Start device login</Button>
 				<Button v-else-if="codex" variant="subtle" @click="cancelCodex">Cancel</Button>
@@ -170,16 +180,16 @@
 import { Button, Dialog, FormControl, call } from 'frappe-ui';
 import { toast } from 'vue-sonner';
 import { confirmDialog } from '../../utils/components';
-import { isSubscriptionToken, seatChoices, stepParts, escapeHtml, onlyForPeople, onlyForShort, onlyForTitle, NONE, fromChoice } from './policies-derive';
+import { isSubscriptionToken, seatChoices, stepParts, escapeHtml, onlyForPeople, onlyForShort, onlyForTitle, heldModels, catalogOrder } from './policies-derive';
 
-const EMPTY = () => ({ provider: '', label: '', team: '', token: '', only_for_seat: NONE, serve_as_model: '', weight: 1, monthly_budget: null, codexAuthJson: '' });
+const EMPTY = () => ({ provider: '', label: '', team: '', token: '', serve_as_model: '', serves: [], weight: 1, monthly_budget: null, codexAuthJson: '' });
 
 export default {
 	name: 'AiProviders',
 	components: { Button, Dialog, FormControl },
 	data() {
 		return {
-			providers: [], ownUse: [], catalog: [], seats: [], loading: false, show: false, stepsOpen: true, seatsError: false, morePeople: [], peopleQuery: '',
+			providers: [], ownUse: [], catalog: [], seats: [], loading: false, show: false, stepsOpen: true, seatsError: false, people: [], peopleQuery: '',
 			f: EMPTY(), codex: null, _timer: null, editing: null,
 			busy: { connect: false, claude: false, codex: false, paste: false },
 		};
@@ -195,11 +205,13 @@ export default {
 		stepsOnly() { return this.authClass === 'own_cli'; },
 		isTokenFlow() { return this.f.provider === 'claude_token'; },
 		peopleChoices() {
-			const first = fromChoice(this.f.only_for_seat);
 			const q = (this.peopleQuery || '').trim().toLowerCase();
-			return seatChoices(this.seats).filter((p) => p.value !== first && (!q || p.label.toLowerCase().includes(q)));
+			return seatChoices(this.seats).filter((p) => !q || p.label.toLowerCase().includes(q));
 		},
 		modelOptions() { return ((this.catalogRow && this.catalogRow.model_names) || []).map((n) => ({ label: n, value: n })); },
+		// a ticked model another account serves for other people: the server refuses it, so say so under its tick
+		heldBy() { return this.isTokenFlow && this.people.length ? heldModels(this.providers, this.editing && this.editing.name, this.people) : {}; },
+		servesHeld() { return (this.f.serves || []).some((m) => this.heldBy[m]); },
 		secretLabel() { return this.isTokenFlow ? 'Subscription token' : 'API key'; },
 		secretPlaceholder() {
 			if (this.editing) return 'leave empty to keep the current one';
@@ -216,14 +228,9 @@ export default {
 			if (!this.isTokenFlow && this.f.provider === 'anthropic' && isSubscriptionToken(token)) return 'This is a subscription token. Choose “Claude subscription token” in Provider.';
 			return '';
 		},
-		seatOptions() { return [{ label: 'Choose a person', value: NONE }, ...seatChoices(this.seats)]; },
 	},
 	watch: {
-		show(on) { if (!on) { this.f.token = ''; this.f.codexAuthJson = ''; this.morePeople = []; this.peopleQuery = ''; this.editing = null; } },
-		'f.only_for_seat'(value) {
-			const first = fromChoice(value);
-			if (first) this.morePeople = this.morePeople.filter((x) => x !== first);
-		},
+		show(on) { if (!on) { this.f.token = ''; this.f.codexAuthJson = ''; this.people = []; this.peopleQuery = ''; this.editing = null; } },
 	},
 	mounted() { this.load(); },
 	beforeUnmount() { this.stopPoll(); },
@@ -246,13 +253,14 @@ export default {
 		},
 		async openAdd(prefillModel) {
 			this.f = EMPTY();
-			this.morePeople = [];
+			this.people = [];
 			this.peopleQuery = '';
 			this.f.serve_as_model = prefillModel || '';
 			this.codex = null;
 			this.editing = null;
 			if (!(await this.loadCatalog())) return;
 			if (!this.f.provider && this.providerOptions.length) this.f.provider = this.providerOptions[0].value;
+			if (this.isTokenFlow) { this.f.serves = this.modelOptions.map((o) => o.value); this.loadSeats(); }
 			this.stepsOpen = typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 900px)').matches;
 			this.show = true;
 		},
@@ -260,9 +268,9 @@ export default {
 			if (!(await this.loadCatalog())) return;
 			this.codex = null;
 			this.peopleQuery = '';
-			this.f = { ...EMPTY(), provider: p.provider_key, label: p.label, serve_as_model: p.tier,
-				weight: p.weight || 1, monthly_budget: p.monthly_budget, only_for_seat: p.only_for_seat || NONE };
-			this.morePeople = [...(p.more_seats || [])];
+			this.f = { ...EMPTY(), provider: p.provider_key, label: p.label, serve_as_model: p.tier, serves: [...p.serves],
+				weight: p.weight || 1, monthly_budget: p.monthly_budget };
+			this.people = [p.only_for_seat, ...(p.more_seats || [])].filter(Boolean);
 			this.editing = p;
 			if (this.isTokenFlow) this.loadSeats();
 			this.stepsOpen = false;
@@ -271,7 +279,7 @@ export default {
 		confirmDelete(p) {
 			confirmDialog({
 				title: 'Delete account',
-				message: `Delete <b>${escapeHtml(p.provider)}</b>? It leaves the gateway within a minute, and nobody gets <b>${escapeHtml(p.tier)}</b> through it any more.`,
+				message: `Delete <b>${escapeHtml(p.provider)}</b>? It leaves the gateway within a minute, and nobody gets <b>${escapeHtml(p.serves.join(', '))}</b> through it any more.`,
 				onSuccess: async ({ hide }) => { if (await this.removeAccount(p)) hide(); },
 			});
 		},
@@ -288,23 +296,25 @@ export default {
 			this.cancelCodex();
 			this.f.token = '';
 			this.f.codexAuthJson = '';
-			this.f.only_for_seat = NONE;
-			this.morePeople = [];
+			this.people = [];
 			this.peopleQuery = '';
-			// a name typed or mapped for the previous provider never carries over
-			this.f.serve_as_model = this.isTokenFlow && this.modelOptions.length ? this.modelOptions[0].value : '';
+			// a name typed or mapped for the previous provider never carries over; a new token serves every model until unticked
+			this.f.serve_as_model = '';
+			this.f.serves = this.isTokenFlow ? this.modelOptions.map((o) => o.value) : [];
 			if (this.isTokenFlow) this.loadSeats();
 		},
 		async submitGateway() {
 			const f = this.f;
 			f.token = (f.token || '').trim();
 			const editing = this.editing;
-			if (!f.provider || (!f.token && !editing) || !f.serve_as_model) { toast.error('Provider, ' + this.secretLabel + ', and Serve as model are required'); return; }
-			if (this.isTokenFlow && !fromChoice(f.only_for_seat)) { toast.error('Choose who the subscription token is for (Only for (person))'); return; }
+			const token = this.isTokenFlow;
+			const serves = token ? catalogOrder(f.serves, this.modelOptions.map((o) => o.value)) : [f.serve_as_model].filter(Boolean);
+			if (!f.provider || (!f.token && !editing) || !serves.length) { toast.error('Provider, ' + this.secretLabel + ', and Serves as are required'); return; }
+			if (token && !this.people.length) { toast.error('Tick who the subscription token is for (Only for)'); return; }
 			const args = {
 				token: f.token, account_label: f.label || f.provider,
-				serve_as_model: f.serve_as_model, weight: f.weight || 1, monthly_budget: f.monthly_budget || null,
-				...(this.isTokenFlow ? { only_for_seat: f.only_for_seat, more_seats: this.morePeople } : {}),
+				serve_as_model: serves[0], weight: f.weight || 1, monthly_budget: f.monthly_budget || null,
+				...(token ? { serve_as_models: serves, only_for_seat: this.people[0], more_seats: this.people.slice(1) } : {}),
 			};
 			this.busy.connect = true;
 			try {
@@ -367,10 +377,16 @@ export default {
 			const rows = [];
 			groups.forEach((grp) => {
 				const accounts = grp.accounts || [];
-				if (accounts.length === 0) { rows.push({ provider: grp.model || '—', tier: grp.tier || grp.model || '—', region: grp.region || '—', cost: grp.cost || 0, connected: false, people: [] }); return; }
+				if (accounts.length === 0) {
+					const tier = grp.tier || grp.model || '—';
+					rows.push({ provider: grp.model || '—', tier, serves: [tier], region: grp.region || '—', cost: grp.cost || 0, connected: false, people: [], seats: [] });
+					return;
+				}
 				accounts.forEach((acc) => rows.push({
 					provider: acc.account_label || acc.provider || grp.model || '—',
 					tier: acc.serve_as_model || acc.tier || grp.tier || grp.model || '—',
+					serves: acc.serves && acc.serves.length ? acc.serves : [acc.serve_as_model || acc.tier || grp.tier || grp.model || '—'],
+					enabled: acc.enabled, seats: [acc.only_for_seat, ...(acc.more_seats || [])].filter(Boolean),
 					region: acc.region || '—',
 					cost: acc.spend_to_date != null ? acc.spend_to_date : acc.cost != null ? acc.cost : 0,
 					connected: acc.connected != null ? acc.connected : true,
