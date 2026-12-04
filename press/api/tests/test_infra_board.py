@@ -421,7 +421,7 @@ class TestOneServerPerMachine(FrappeTestCase):
 		self.assertEqual(
 			(node["metrics"]["cpu"], node["metrics"]["mem"], node["metrics"]["disk"]), (40, 20, 95)
 		)
-		self.assertEqual(node["overload"], "crit")
+		self.assertEqual((node["overload"], node["health"]), ("crit", "down"))
 		node = self._tree(reach="fail", metrics={"cpu": 0, "mem": 0, "disk": 0, "req": 0}, probe=probe)[0]
 		self.assertEqual((node["metrics"]["cpu"], node["metrics"]["disk"]), (40, 95))
 
@@ -433,8 +433,14 @@ class TestTwins(FrappeTestCase):
 		from press.api import infra_board
 
 		rows = {"Server": servers, "Managed Host": hosts}
-		with patch.object(infra_board.frappe, "get_all", side_effect=lambda doctype, **kw: rows[doctype]):
-			return infra_board._twins()
+		with patch.object(infra_board.frappe, "get_all", side_effect=lambda doctype, **kw: rows[doctype]) as get_all:
+			out = infra_board._twins()
+		self.filters = {c.args[0]: c.kwargs.get("filters") for c in get_all.call_args_list}
+		return out
+
+	def test_only_active_servers_and_registered_hosts_count(self):
+		self._twins([], [])
+		self.assertEqual(self.filters, {"Server": {"status": "Active"}, "Managed Host": {"status": ["!=", "Pending"]}})
 
 	def test_one_of_each_on_an_ip_is_a_twin(self):
 		twins = self._twins(

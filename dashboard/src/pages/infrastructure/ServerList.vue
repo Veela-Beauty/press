@@ -168,7 +168,7 @@
 <script setup>
 import { ref, computed, reactive, nextTick } from 'vue';
 import { Button, FormControl } from 'frappe-ui';
-import { nodeDot, loadState, isManaged, isPress, downCount, cpuPct, memPct, diskPct, securityReady, securityIndex, securityCells, securityLine, formatCount } from './infra-derive';
+import { nodeDot, loadState, isManaged, isPress, downCount, managedHealth, cpuPct, memPct, diskPct, securityReady, securityIndex, securityCells, securityLine, formatCount } from './infra-derive';
 import { __ } from './i18n';
 import MeterBar from './MeterBar.vue';
 import ServerChildRows from './ServerChildRows.vue';
@@ -285,7 +285,7 @@ function dotClass(dot)  { return DOT_CLASS[dot]  || 'bg-gray-400'; }
 function textClass(dot) { return TEXT_CLASS[dot] || 'text-gray-500'; }
 
 function statusInfo(node) {
-  if (node.health === 'unknown') return { text: 'unreachable', dot: 'unk' };
+  if (node.health === 'unknown') return { text: managedHealth(node) === 'unknown' && isPress(node) && node.press_health !== 'unknown' ? 'containers unreachable' : 'unreachable', dot: 'unk' };
   const l = loadState(node);
   if (l?.lvl === 'crit') return { text: `overloaded ${l.which} ${l.val}%`, dot: 'down' };
   if (node.health === 'down') return { text: `${downCount(node)} down`, dot: 'down' };

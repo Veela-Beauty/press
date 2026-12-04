@@ -259,10 +259,13 @@ def _merge_into_press(press: dict, managed: dict) -> None:
 		# an unreachable sidecar reports zeros, not readings; a failed stats probe reports None
 		if managed["health"] == "unknown" or metrics.get(k) is None:
 			metrics[k] = v
+	overload = _overload(metrics)
+	health = max(press.get("health", "up"), managed["health"], key=lambda h: HEALTH_RANK.get(h, 1))
+	if overload == "crit" and health == "up":  # a Press probe reading can make the load critical: dot and text agree
+		health = "down"
 	press.update(
-		press=True, managed_host=managed["name"], metrics=metrics, overload=_overload(metrics),
-		press_health=press.get("health", "up"), managed_health=managed["health"],
-		health=max(press.get("health", "up"), managed["health"], key=lambda h: HEALTH_RANK.get(h, 1)),
+		press=True, managed_host=managed["name"], metrics=metrics, overload=overload,
+		press_health=press.get("health", "up"), managed_health=managed["health"], health=health,
 	)
 
 
