@@ -340,3 +340,164 @@ class TestAttachCertCacheValidation(FrappeTestCase):
 			out = ib._attach_cert(host)
 		self.assertEqual(out.ssh_cert, "/tmp/fresh-cert.pub")
 		frappe.cache().delete_value("infra_board:cert:frappe")
+
+
+class TestOneServerPerMachine(FrappeTestCase):
+	"""A managed host on a Press server's IP is the same machine: one node under the Press name (the name the
+	security rows use), carrying both the benches and the containers (4 Dec 2026: 117, press-f1, u4, u5 showed twice)."""
+
+	PRESS = "u4-default.sandbox.mvpstorm.com"
+
+	def _tree(
+		self, press_health="up", managed_status="Active", reach="ok", twins=None, metrics=None, probe=None
+	):
+		from press.api import infra_board
+
+		press = {
+			"name": self.PRESS,
+			"benches": [{"name": "bench-1", "health": press_health}],
+			"host": probe or {"server": self.PRESS},
+			"health": press_health,
+		}
+		mh = frappe._dict(
+			host_name="u4-default",
+			server_type="docker",
+			ssh_host="157.90.244.216",
+			ssh_port=29022,
+			ssh_user="frappe",
+			proxy_port=2375,
+			status=managed_status,
+			last_error=None,
+		)
+		en = {
+			"units": [{"kind": "container", "name": "web", "state": "run"}],
+			"metrics": metrics or {"cpu": 1, "mem": 1, "disk": 1, "req": 0},
+			"reach": reach,
+		}
+		with (
+			patch.object(infra_board, "_press_servers", return_value=[press]),
+			patch.object(
+				infra_board, "_twins", return_value={self.PRESS: "u4-default"} if twins is None else twins
+			),
+			patch.object(infra_board, "_managed_hosts", return_value=[mh]),
+			patch.object(infra_board, "_enumerate_managed", return_value=en),
+			patch.object(infra_board, "_telephony_for", return_value=None),
+		):
+			return infra_board._build_tree()["servers"]
+
+	def test_managed_host_on_a_press_ip_joins_that_server(self):
+		servers = self._tree()
+		self.assertEqual(len(servers), 1)
+		node = servers[0]
+		self.assertEqual(node["name"], self.PRESS)
+		self.assertEqual(
+			(node["kind"], node["server_type"], node["press"], node["managed_host"]),
+			("managed", "docker", True, "u4-default"),
+		)
+		self.assertEqual([b["name"] for b in node["benches"]], ["bench-1"])
+		self.assertEqual([u["name"] for u in node["units"]], ["web"])
+
+	def test_no_twin_stays_two_servers(self):
+		servers = self._tree(twins={})
+		self.assertEqual([s["name"] for s in servers], [self.PRESS, "u4-default"])
+		self.assertNotIn("press", servers[1])
+
+	def test_each_side_keeps_its_health_and_the_node_shows_the_worse(self):
+		node = self._tree(managed_status="Unreachable")[0]
+		self.assertEqual(
+			(node["health"], node["press_health"], node["managed_health"]), ("unknown", "up", "unknown")
+		)
+		node = self._tree(press_health="down", reach="fail")[0]
+		self.assertEqual(
+			(node["health"], node["press_health"], node["managed_health"]), ("down", "down", "unknown")
+		)
+		node = self._tree(press_health="down")[0]
+		self.assertEqual((node["health"], node["managed_health"]), ("down", "up"))
+		self.assertEqual(self._tree()[0]["health"], "up")
+
+	def test_meters_fall_back_to_the_press_probe(self):
+		probe = {"cpu": {"used_pct": 40}, "memory": {"used_pct": 60}, "disk": {"used_pct": 95}}
+		node = self._tree(metrics={"cpu": None, "mem": 20, "disk": None, "req": 0}, probe=probe)[0]
+		self.assertEqual(
+			(node["metrics"]["cpu"], node["metrics"]["mem"], node["metrics"]["disk"]), (40, 20, 95)
+		)
+		self.assertEqual(node["overload"], "crit")
+		node = self._tree(reach="fail", metrics={"cpu": 0, "mem": 0, "disk": 0, "req": 0}, probe=probe)[0]
+		self.assertEqual((node["metrics"]["cpu"], node["metrics"]["disk"]), (40, 95))
+
+
+class TestTwins(FrappeTestCase):
+	"""Which Press server and managed host are one machine: exactly one of each on the same public IP."""
+
+	def _twins(self, servers, hosts):
+		from press.api import infra_board
+
+		rows = {"Server": servers, "Managed Host": hosts}
+		with patch.object(infra_board.frappe, "get_all", side_effect=lambda doctype, **kw: rows[doctype]):
+			return infra_board._twins()
+
+	def test_one_of_each_on_an_ip_is_a_twin(self):
+		twins = self._twins(
+			[{"name": "u4.press", "ip": "157.90.244.216"}, {"name": "f1.press", "ip": "89.167.57.21"}],
+			[
+				{"name": "u4-default", "ssh_host": "157.90.244.216"},
+				{"name": "sandbox", "ssh_host": "65.108.128.91"},
+			],
+		)
+		self.assertEqual(twins, {"u4.press": "u4-default"})
+
+	def test_two_managed_hosts_on_one_ip_stay_separate(self):
+		twins = self._twins(
+			[{"name": "u4.press", "ip": "157.90.244.216"}],
+			[{"name": "a", "ssh_host": "157.90.244.216"}, {"name": "b", "ssh_host": "157.90.244.216"}],
+		)
+		self.assertEqual(twins, {})
+
+	def test_two_press_servers_on_one_ip_stay_separate(self):
+		twins = self._twins(
+			[{"name": "x", "ip": "1.2.3.4"}, {"name": "y", "ip": "1.2.3.4"}],
+			[{"name": "h", "ssh_host": "1.2.3.4"}],
+		)
+		self.assertEqual(twins, {})
+
+	def test_loopback_and_empty_never_match(self):
+		twins = self._twins(
+			[{"name": "x", "ip": "127.0.0.1"}, {"name": "y", "ip": None}, {"name": "z", "ip": ""}],
+			[{"name": "press-controller-docker", "ssh_host": "127.0.0.1"}, {"name": "h", "ssh_host": None}],
+		)
+		self.assertEqual(twins, {})
+
+
+class TestActionsOnAMergedName(FrappeTestCase):
+	PRESS = "u4-default.sandbox.mvpstorm.com"
+
+	def test_a_press_name_resolves_to_its_twin_and_others_to_themselves(self):
+		from press.api import infra_board
+
+		with (
+			patch.object(
+				infra_board.frappe.db, "exists", side_effect=lambda dt, name: name == "daytona-sandbox-1"
+			),
+			patch.object(infra_board, "_twins", return_value={self.PRESS: "u4-default"}),
+		):
+			self.assertEqual(infra_board._managed_name(self.PRESS), "u4-default")
+			self.assertEqual(infra_board._managed_name("daytona-sandbox-1"), "daytona-sandbox-1")
+			self.assertEqual(infra_board._managed_name("f1.press"), "f1.press")
+
+	def test_unit_action_and_logs_run_on_the_resolved_host(self):
+		import sys
+
+		from press.api import infra_board
+
+		adapter = MagicMock()
+		base = MagicMock(get_adapter=MagicMock(return_value=adapter), log_infra_action=MagicMock())
+		with (
+			patch.dict(sys.modules, {"press.infra.adapters.base": base}),
+			patch.object(infra_board, "_managed_name", return_value="u4-default"),
+			patch.object(infra_board, "_managed_doc", side_effect=lambda h: frappe._dict(host_name=h)) as doc,
+			patch.object(infra_board.frappe, "cache"),
+		):
+			infra_board.host_unit_action(self.PRESS, "a" * 64, "restart")
+			infra_board.get_host_log(self.PRESS, "a" * 64)
+		self.assertEqual([c.args[0] for c in doc.call_args_list], ["u4-default", "u4-default"])
+		self.assertEqual({c.kwargs["host"] for c in base.log_infra_action.call_args_list}, {"u4-default"})

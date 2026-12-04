@@ -5,6 +5,29 @@ const pressNode = { name: 'press-f1', benches: [{ name: 'b1', health: 'down', se
 const dockerNode = { name: 'acc-1', kind: 'managed', server_type: 'docker', units: [{ name: 'x', kind: 'container', state: 'stop', _id: 'a'.repeat(64) }, { name: 'y', kind: 'container', state: 'run', _id: 'b'.repeat(64) }], metrics: { cpu: 95, mem: 40, disk: 30, req: 0 }, overload: 'crit', health: 'down' };
 const plainNode = { name: 'box-1', kind: 'managed', server_type: 'plain', units: [{ name: 'sshd.service', kind: 'systemd', state: 'active' }], metrics: { cpu: 10, mem: 20, disk: 88, req: 0 }, overload: 'high', health: 'up' };
 
+describe('isPress', () => {
+  it('is true for a Press server, also when its managed host was merged in (same machine)', () => {
+    expect(d.isPress(pressNode)).toBe(true);
+    expect(d.isPress({ ...dockerNode, press: true, benches: [] })).toBe(true);
+    expect(d.isPress(dockerNode)).toBe(false);
+  });
+
+  const merged = { ...dockerNode, press: true, benches: [{ name: 'b1', health: 'down' }, { name: 'b2', health: 'up' }],
+    health: 'down', press_health: 'down', managed_health: 'unknown' };
+  it('a merged server counts its down benches and its stopped containers', () => {
+    expect(d.downCount(merged)).toBe(2);
+    expect(d.downCount(pressNode)).toBe(1);
+    expect(d.downCount(dockerNode)).toBe(1);
+  });
+  it('keeps each side unreachable on its own', () => {
+    expect(d.managedHealth(merged)).toBe('unknown');
+    expect(d.managedHealth(dockerNode)).toBe('down');
+    expect(d.unreachableServers([{ ...merged, press_health: 'unknown' }]).length).toBe(1);
+    expect(d.unreachableServers([merged]).length).toBe(0);
+    expect(d.unreachableServers([{ ...pressNode, health: 'unknown' }]).length).toBe(1);
+  });
+});
+
 describe('partition', () => {
   it('splits servers vs managed by kind', () => {
     const { servers, infra } = d.partition([pressNode, dockerNode, plainNode]);
