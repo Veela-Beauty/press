@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -11,10 +12,11 @@ class FakeGroup:
 	doctype = "Release Group"
 	name = "bench-0001"
 
-	def __init__(self, sleep_when_idle, bench_config="{}", changed=True):
+	def __init__(self, sleep_when_idle, bench_config="{}", changed=True, in_insert=False):
 		self.sleep_when_idle = sleep_when_idle
 		self.bench_config = bench_config
 		self.changed = changed
+		self.flags = SimpleNamespace(in_insert=in_insert)
 
 	def has_value_changed(self, fieldname):
 		return self.changed and fieldname == "sleep_when_idle"
@@ -41,6 +43,7 @@ class TestBenchSleep(TestCase):
 		with patch.object(bench_sleep.frappe, "enqueue_doc") as enqueue:
 			bench_sleep.push_sleep_flag(FakeGroup(1))
 			bench_sleep.push_sleep_flag(FakeGroup(1, changed=False))
+			bench_sleep.push_sleep_flag(FakeGroup(1, in_insert=True))
 		enqueue.assert_called_once_with(
 			"Release Group", "bench-0001", "update_benches_config", enqueue_after_commit=True
 		)

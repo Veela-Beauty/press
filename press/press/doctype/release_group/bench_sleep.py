@@ -22,5 +22,6 @@ def sync_sleep_flag(doc, method=None):
 
 
 def push_sleep_flag(doc, method=None):
-	if doc.has_value_changed("sleep_when_idle"):
+	# A new group has no benches yet; they get the flag from bench_config when created.
+	if not doc.flags.in_insert and doc.has_value_changed("sleep_when_idle"):
 		frappe.enqueue_doc(doc.doctype, doc.name, "update_benches_config", enqueue_after_commit=True)
