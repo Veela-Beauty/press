@@ -20,8 +20,7 @@ server still renders), PCs on the latest skills and tokens come with part 3. -->
 
 			<div v-if="resource.loading && !data" class="space-y-4">
 				<div class="grid grid-cols-2 gap-3 md:grid-cols-5">
-					<div class="h-24 animate-pulse rounded-lg bg-gray-100" />
-					<div class="h-24 animate-pulse rounded-lg bg-gray-100" />
+					<div v-for="n in 5" :key="n" class="h-24 animate-pulse rounded-lg bg-gray-100" />
 				</div>
 				<div class="grid gap-4 lg:grid-cols-5">
 					<div class="h-72 animate-pulse rounded-lg bg-gray-100 lg:col-span-3" />
@@ -36,7 +35,7 @@ server still renders), PCs on the latest skills and tokens come with part 3. -->
 			</div>
 
 			<template v-else-if="data">
-				<div class="grid grid-cols-2 gap-3 md:grid-cols-5">
+				<div class="hv-numbers grid grid-cols-2 gap-3 md:grid-cols-5">
 					<WtTile
 						label="Waiting for you"
 						:value="waiting"
@@ -53,6 +52,31 @@ server still renders), PCs on the latest skills and tokens come with part 3. -->
 						:compare="repeatVs.text"
 						:tone="repeatVs.tone"
 					/>
+					<template v-if="skillsState === 'ready'">
+						<WtTile
+							label="Skills below 80"
+							:value="cards.below80"
+							:compare="`of ${cards.of} · lowest first`"
+							:flag="cards.belowSixty ? { kind: 'amber', text: `${cards.belowSixty} below 60` } : null"
+							link
+							@open="openSkills('below_80')"
+						/>
+						<WtTile
+							label="Not in the skills repo"
+							:value="cards.outside"
+							:compare="`${cards.pcOnly} on this PC only`"
+							link
+							@open="openSkills('outside')"
+						/>
+					</template>
+					<template v-else-if="skillsState === 'error'">
+						<WtTile label="Skills below 80" compare="Could not be read just now" />
+						<WtTile label="Not in the skills repo" compare="Could not be read just now" />
+					</template>
+					<template v-else>
+						<div class="h-24 animate-pulse rounded-lg bg-gray-100" />
+						<div class="h-24 animate-pulse rounded-lg bg-gray-100" />
+					</template>
 				</div>
 
 				<div class="grid gap-4 lg:grid-cols-5">
@@ -143,6 +167,7 @@ import WtPager from './WtPager.vue';
 import WtTile from './WtTile.vue';
 import HarvestWaiting from './HarvestWaiting.vue';
 import { versus } from './shared';
+import { skillCards } from './harvest-skills';
 import { anyRepeats, anyWent, errorOf, hasTokens, repeatLayers, sourceLayers, TEAM_ROWS, teamPage, tileOldest, tokensText, versusText, waitingTotal, wentRows } from './harvest';
 
 const route = useRoute();
@@ -150,6 +175,12 @@ const router = useRouter();
 // GET: the method answers GET only; frappe-ui posts by default, which Frappe refuses
 const resource = createResource({ url: 'sanad_ai_control_center.harvest.api.get_overview', method: 'GET', auto: true });
 const data = computed(() => resource.data);
+// The Skills cards read All skills' own call, apart from the overview: its first GitHub read can take about 15 s and
+// must not hold this page. A failed read shows as the cards' error line; the overview's own error box covers a refusal.
+const skills = createResource({ url: 'sanad_ai_control_center.harvest.api.get_skills', method: 'GET', auto: true });
+const skillsState = computed(() => (skills.error ? 'error' : skills.data ? 'ready' : 'loading'));
+const cards = computed(() => skillCards(skills.data));
+const openSkills = (filter) => router.push({ name: 'Watch Tower Harvest Skills', query: { filter } });
 const waiting = computed(() => (data.value ? waitingTotal(data.value) : 0));
 const reloadOverview = () => resource.reload();
 const layers = computed(() => sourceLayers(data.value?.per_day));

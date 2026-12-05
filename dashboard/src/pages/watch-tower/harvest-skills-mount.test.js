@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Harvest, All skills (prototype PRS-SP-36), mounted with the server's answer stubbed.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { mount, flushPromises } from '@vue/test-utils';
 import { reactive } from 'vue';
 import { createRouter, createMemoryHistory } from 'vue-router';
 
@@ -166,5 +166,45 @@ describe('All skills', () => {
 		const w = mount(HarvestSkills, { global: { plugins: [router], stubs: { Header: true, Breadcrumbs: true } } });
 		expect(w.text()).toContain('Only the platform owner can open Harvest.');
 		expect(w.find('button').text()).toBe('Try again');
+	});
+});
+
+describe('the filter in the address (the Harvest number cards open the list with it)', () => {
+	const open = async (query) => {
+		await router.push({ path: '/watch-tower/harvest/skills', query });
+		return page([skill('a-skill', 90), skill('b-skill', 50, { waiting: 1 }), skill('c-skill', 95, { lives_in: pcOnly })]);
+	};
+	const pressed = (w) => w.findAll('.hs-filters button[aria-pressed="true"]').map((b) => b.text().replace(/\s+\d+$/, ''));
+
+	it('?filter=below_80 starts on Below 80, lowest score first, on page 1', async () => {
+		Object.assign(skillsView, { sort: 'name', page: 3 });
+		const w = await open({ filter: 'below_80' });
+		expect(pressed(w)).toEqual(['Below 80']);
+		expect(skillsView).toMatchObject({ filter: 'below_80', sort: 'score', page: 0 });
+		expect(w.findAll('tbody tr').map((r) => r.find('.mono').text())).toEqual(['b-skill']);
+	});
+
+	it('?filter=outside starts on Not in the skills repo', async () => {
+		const w = await open({ filter: 'outside' });
+		expect(pressed(w)).toEqual(['Not in the skills repo']);
+	});
+
+	it('?filter=nonsense is ignored and the list stays on All', async () => {
+		const w = await open({ filter: 'nonsense' });
+		expect(pressed(w)).toEqual(['All']);
+		expect(skillsView.filter).toBe('all');
+	});
+
+	it('no filter in the address keeps the view the owner left', async () => {
+		Object.assign(skillsView, { filter: 'waiting', sort: 'name', page: 0 });
+		const w = await open({});
+		expect(pressed(w)).toEqual(['Lessons waiting']);
+		expect(skillsView.sort).toBe('name');
+	});
+
+	it('the filter leaves the address once applied, so Back does not undo a later choice', async () => {
+		await open({ filter: 'below_80' });
+		await flushPromises();
+		expect(router.currentRoute.value.query).toEqual({});
 	});
 });

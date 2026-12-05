@@ -100,6 +100,7 @@ sanad_ai_control_center.harvest.api.get_skills (owner only, GET); the filter, th
 
 <script setup>
 import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { createResource } from 'frappe-ui';
 import WtPager from './WtPager.vue';
 import { errorOf, minutesAgoText, readAgoText } from './harvest';
@@ -108,6 +109,7 @@ import {
 	SKILL_FILTERS,
 	SKILL_SORTS,
 	SKILLS_PAGE_SIZE,
+	applyFilterQuery,
 	barWidth,
 	dayLabel,
 	hasPage,
@@ -120,6 +122,12 @@ import {
 	versionText,
 	weakestParts,
 } from './harvest-skills';
+
+// The Harvest number cards open this list as ?filter=below_80 or ?filter=outside; once applied the filter leaves the
+// address, so Back from a skill does not undo a filter chosen later.
+const route = useRoute();
+const router = useRouter();
+if (applyFilterQuery(route.query.filter)) router.replace({ name: route.name, query: {} });
 
 // GET: the method answers GET only; frappe-ui posts by default, which Frappe refuses
 const resource = createResource({ url: 'sanad_ai_control_center.harvest.api.get_skills', method: 'GET', auto: true });

@@ -4,6 +4,16 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 05-12-2026: Watch Tower, Harvest: the number row shows Skills below 80 and Not in the skills repo (0.7.123)
+
+### Added
+- Watch Tower, Harvest: the two empty places in the top row of numbers now hold "Skills below 80" (the count, "of N
+  skills · lowest first", and an amber "N below 60" chip when there are any) and "Not in the skills repo" (the count and
+  "N on this PC only"). Each card opens All skills already on that filter, lowest score first. The cards read their
+  numbers apart from the rest of the page, so a slow first read of the skills repo never holds Harvest: two grey
+  placeholders show meanwhile, and a failed read shows "Could not be read just now" on both cards. Owner only, as All
+  skills is. (prototype PRS-SP-36, view "Overview")
+
 ## 05-12-2026: Watch Tower, Harvest: waiting list by page, search, filters, bulk; skills read time (0.7.122)
 
 ### Changed
