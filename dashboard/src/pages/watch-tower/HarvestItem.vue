@@ -52,7 +52,15 @@ reason. After a decision the next waiting item opens by itself; with none left, 
 					<dl class="hv-facts">
 						<div><dt>Kind</dt><dd>{{ item.kind }}</dd></div>
 						<div><dt>Source</dt><dd>{{ item.source_label || item.source_type }}</dd></div>
-						<div><dt>Goes to</dt><dd>{{ item.target_type }}: <span class="mono">{{ item.target_name }}</span></dd></div>
+						<div><dt>Goes to</dt><dd>
+							{{ item.target_type }}:
+							<router-link
+								v-if="item.target_type === 'Skill'"
+								:to="{ name: 'Watch Tower Harvest Skill', params: { skill: item.target_name } }"
+								class="mono underline"
+							>{{ item.target_name }}</router-link>
+							<span v-else class="mono">{{ item.target_name }}</span>
+						</dd></div>
 						<div><dt>Seen</dt><dd>{{ seenText(item) }}</dd></div>
 					</dl>
 					<p class="hv-lbl">What happened</p>

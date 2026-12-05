@@ -186,7 +186,7 @@ export default {
 							name: 'Harvest',
 							icon: () => h(Sprout),
 							route: '/watch-tower/harvest',
-							isActive: ['Watch Tower Harvest', 'Watch Tower Harvest Item'].includes(routeName),
+							isActive: ['Watch Tower Harvest', 'Watch Tower Harvest Item', 'Watch Tower Harvest Skill'].includes(routeName),
 							// Harvest approvals: the platform owner only (press/api/messaging.py is_platform_owner)
 							condition: Boolean(this.$team.doc.is_platform_owner),
 						},
