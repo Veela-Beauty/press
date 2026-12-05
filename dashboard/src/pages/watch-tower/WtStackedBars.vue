@@ -51,6 +51,7 @@ const props = defineProps({
 	height: { type: Number, default: 230 },
 	label: { type: String, default: '' },
 	pickableLayers: { type: Number, default: 0 }, // the first n layers emit 'pick' when clicked
+	labelStep: { type: Number, default: 0 }, // x label every n bars; 0 picks one by width
 });
 defineEmits(['pick']);
 
@@ -67,7 +68,7 @@ onBeforeUnmount(() => observer?.disconnect());
 
 const slot = computed(() => (width.value - L - R) / props.days.length);
 const barWidth = computed(() => Math.max(3, Math.min(18, slot.value * 0.62)));
-const labelEvery = computed(() => (slot.value < 12 ? 10 : 5));
+const labelEvery = computed(() => props.labelStep || (slot.value < 12 ? 10 : 5));
 const totals = computed(() => props.days.map((_, i) => props.layers.reduce((a, l) => a + (l.values[i] || 0), 0)));
 const step = computed(() => {
 	const raw = Math.max(4, ...totals.value) / 4;

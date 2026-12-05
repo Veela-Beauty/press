@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent, radarPoints } from './harvest';
+import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent, radarPoints, repeatLayers, anyRepeats, teamPage, TEAM_ROWS } from './harvest';
 
 describe('ages', () => {
 	it('hours under a day, days after', () => {
@@ -95,5 +95,42 @@ describe('the radar', () => {
 		expect(pts[0]).toEqual([200, 150]);
 		expect(pts[1]).toEqual([200, 150]);
 		expect(Math.round(Math.hypot(pts[2][0] - 200, pts[2][1] - 150))).toBe(100);
+	});
+});
+
+describe('repeat mistakes per week', () => {
+	it('one slate layer with the weekly values', () => {
+		expect(repeatLayers({ per_week: [1, 2] })).toEqual([{ name: 'Repeat mistakes', color: '#5b6b7b', values: [1, 2] }]);
+		expect(repeatLayers(undefined)[0].values).toEqual([]);
+	});
+	it('anyRepeats is false for all zeros or no data', () => {
+		expect(anyRepeats({ per_week: [0, 0, 0] })).toBe(false);
+		expect(anyRepeats({ per_week: [0, 2] })).toBe(true);
+		expect(anyRepeats(undefined)).toBe(false);
+	});
+});
+
+describe('releases on the Skills row', () => {
+	const row = (target_type, releases) => wentRows([{ target_type, count: 1, names: 1, releases }])[0];
+	it('plural and singular on a Skill row', () => {
+		expect(row('Skill', 2).releases).toBe('2 releases');
+		expect(row('Skill', 1).releases).toBe('1 release');
+	});
+	it('no text for null, missing, or on App and Project rows', () => {
+		expect(row('Skill', null)).not.toHaveProperty('releases');
+		expect(row('Skill', undefined)).not.toHaveProperty('releases');
+		expect(row('App', 3)).not.toHaveProperty('releases');
+		expect(row('Project', 3)).not.toHaveProperty('releases');
+	});
+});
+
+describe('the team table', () => {
+	const team = Array.from({ length: 12 }, (_, i) => ({ person: `P${i + 1}`, shared: i, approved: 0 }));
+	it('5 rows a page', () => {
+		expect(TEAM_ROWS).toBe(5);
+		expect(teamPage(team, 0).map((t) => t.person)).toEqual(['P1', 'P2', 'P3', 'P4', 'P5']);
+		expect(teamPage(team, 1).map((t) => t.person)).toEqual(['P6', 'P7', 'P8', 'P9', 'P10']);
+		expect(teamPage(team, 2)).toHaveLength(2);
+		expect(teamPage(undefined, 0)).toEqual([]);
 	});
 });

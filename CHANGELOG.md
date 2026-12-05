@@ -4,6 +4,14 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 05-12-2026: Watch Tower, Harvest: repeats per week, the team, releases (0.7.118)
+
+### Added
+- Watch Tower, Harvest: a tile for repeat mistakes this week against last week, a chart of repeat mistakes per
+  week for the last 8 full weeks (prototype PRS-SP-36), "The team" table (lessons shared and approved per person,
+  5 rows a page, never a person's own repeats), and the number of releases on the Skills row of "Where approved
+  lessons went". Each part shows only when the server sends its data. Needs sanad_ai_control_center 0.11.0.
+
 ## 05-12-2026: Watch Tower, Harvest: the skill page (0.7.117)
 
 ### Added
