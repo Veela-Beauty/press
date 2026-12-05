@@ -72,5 +72,8 @@ describe('where approved lessons went', () => {
 			{ title: 'Projects', what: '0 lessons', where: '0 projects' },
 		]);
 	});
+	it('skips a target type it does not know', () => {
+		expect(wentRows([{ target_type: 'Team', count: 1, names: 1 }])).toEqual([]);
+	});
 	it('the comparison line', () => expect(versusText(6)).toBe('previous 24 h: 6'));
 });

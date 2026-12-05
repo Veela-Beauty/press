@@ -45,10 +45,12 @@ const WENT = { Skill: ['Skills', 'change', 'skill'], App: ['Apps', 'lesson', 'ap
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function wentRows(went) {
-	return (went || []).map(({ target_type, count, names }) => {
-		const [title, unit, place] = WENT[target_type];
-		return { title, what: plural(count, unit), where: plural(names, place) };
-	});
+	return (went || [])
+		.filter((r) => WENT[r.target_type])
+		.map(({ target_type, count, names }) => {
+			const [title, unit, place] = WENT[target_type];
+			return { title, what: plural(count, unit), where: plural(names, place) };
+		});
 }
 
 export const versusText = (previous) => `previous 24 h: ${previous}`;
