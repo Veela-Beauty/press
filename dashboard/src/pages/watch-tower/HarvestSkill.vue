@@ -32,7 +32,7 @@ waiting change, and the skill's versions from the source skills repo. Use on the
 							<span class="sub">five parts, 100 in all{{ data.audit_with ? ' · the waiting change dashed' : '' }}</span>
 						</div>
 						<div class="flex flex-wrap items-center gap-6 px-4 py-2">
-							<WtRadar :parts="data.audit.parts" :with-parts="data.audit_with?.parts || null" :label="`Skill audit of ${skill}`" />
+							<WtRadar :parts="data.audit.parts" :with-parts="data.audit_with?.parts || null" :label="radarLabel" />
 							<div>
 								<p class="hv-lbl">Now</p>
 								<p class="hv-score">{{ data.audit.score }}<span> / 100</span></p>
@@ -42,6 +42,7 @@ waiting change, and the skill's versions from the source skills repo. Use on the
 								</template>
 								<p class="hv-lbl mt-4">Approved for this skill</p>
 								<p>{{ data.approved }}</p>
+								<p v-if="data.waiting.length" class="hv-lbl mt-4">Waiting for you</p>
 								<p v-for="w in data.waiting" :key="w.name" class="mt-2">
 									<router-link :to="{ name: 'Watch Tower Harvest Item', params: { name: w.name } }" class="underline">{{ w.title }}</router-link>
 								</p>
@@ -58,7 +59,7 @@ waiting change, and the skill's versions from the source skills repo. Use on the
 					<div v-if="!data.versions.length" class="p-8 text-center text-base text-gray-600">No commits found for this skill.</div>
 					<table v-else class="hv-table">
 						<thead>
-							<tr><th>Version</th><th>Date</th><th>What changed</th><th>Who</th><th></th></tr>
+							<tr><th>Version</th><th>Date</th><th>What changed</th><th>Who</th><th><span class="sr-only">Diff</span></th></tr>
 						</thead>
 						<tbody>
 							<tr v-for="v in data.versions" :key="v.sha">
@@ -66,7 +67,7 @@ waiting change, and the skill's versions from the source skills repo. Use on the
 								<td>{{ v.date }}</td>
 								<td>{{ v.message }}</td>
 								<td>{{ v.author }}</td>
-								<td class="text-right"><a class="wt-btn" :href="v.url" target="_blank" rel="noopener">Diff</a></td>
+								<td class="text-right"><a class="wt-btn" :href="v.url" target="_blank" rel="noopener" :aria-label="`Diff of ${v.sha} on GitHub, opens in a new tab`">Diff</a></td>
 							</tr>
 						</tbody>
 					</table>
@@ -91,6 +92,10 @@ const resource = createResource({
 });
 watch(() => props.skill, () => resource.reload());
 const data = computed(() => (resource.data?.name === props.skill ? resource.data : null));
+const radarLabel = computed(() => {
+	const parts = (data.value?.audit?.parts || []).map((p) => `${p.name} ${p.value} of ${p.max}`);
+	return `Skill audit of ${props.skill}: ${parts.join(', ')}`;
+});
 </script>
 
 <style scoped src="./watch-tower.css"></style>
