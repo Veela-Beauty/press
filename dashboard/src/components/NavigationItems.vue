@@ -187,7 +187,8 @@ export default {
 							icon: () => h(Sprout),
 							route: '/watch-tower/harvest',
 							isActive: ['Watch Tower Harvest', 'Watch Tower Harvest Item'].includes(routeName),
-							condition: Boolean(this.$session.userPermissions?.data?.admin_access),
+							// Harvest approvals: the platform owner only (press/api/messaging.py is_platform_owner)
+							condition: Boolean(this.$team.doc.is_platform_owner),
 						},
 					].filter((item) => item.condition ?? true),
 				},

@@ -10,8 +10,8 @@ This file documents changes (current commit level since, no tagged releases yet)
 - Watch Tower, Harvest (prototype PRS-SP-36, plan `~/docs/plans/2026-12-05-harvest-part1-plan.md`): the owner's
   page for proposed changes to skills, app lessons and project lessons. A waiting tile and list (oldest first), an
   item page (kind, source, where it goes, times seen, what happened, the change line by line) with Approve and
-  Reject (a reason). After a decision the next waiting item opens. Menu entry for Platform Admin only; the server
-  checks it too (needs sanad_ai_control_center 0.8.0).
+  Reject (a reason). After a decision the next waiting item opens. Menu entry and server check for the platform
+  owner only (System Manager and Platform Admin, as the SMS pages; needs sanad_ai_control_center 0.8.0).
 
 ### Fixed
 - Harvest change lines split on Windows line endings too.
