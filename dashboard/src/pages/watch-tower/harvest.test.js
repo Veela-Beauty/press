@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent, radarPoints, repeatLayers, anyRepeats, teamPage, TEAM_ROWS, hasTokens, tokensText } from './harvest';
+import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent, radarPoints, repeatLayers, anyRepeats, teamPage, TEAM_ROWS, hasTokens, tokensText, waitingTotal, tileOldest, oldestHoursText, filterParams, hasFilters, waitingSub, shownLabel, bulkAsk, bulkDone, readAgoText } from './harvest';
 
 describe('ages', () => {
 	it('hours under a day, days after', () => {
@@ -147,5 +147,74 @@ describe('tokens per person', () => {
 		expect(hasTokens([{ person: 'A', tokens: 0 }])).toBe(true);
 		expect(hasTokens([{ person: 'A' }])).toBe(false);
 		expect(hasTokens(undefined)).toBe(false);
+	});
+});
+
+describe('the waiting tile', () => {
+	it('uses the whole count and the oldest age from cc 0.13.1', () => {
+		const data = { waiting: [{ age_hours: 5 }], waiting_total: 834, oldest_hours: 98 };
+		expect(waitingTotal(data)).toBe(834);
+		expect(tileOldest(data)).toBe('oldest 4 days');
+		expect(oldestHoursText(30)).toBe('oldest 1 day');
+	});
+	it('an older server without the new keys falls back to the rows', () => {
+		const data = { waiting: [{ age_hours: 50 }, { age_hours: 2 }] };
+		expect(waitingTotal(data)).toBe(2);
+		expect(tileOldest(data)).toBe('oldest 2 days');
+	});
+	it('says nothing is waiting at zero', () => {
+		expect(tileOldest({ waiting: [], waiting_total: 0, oldest_hours: null })).toBe('nothing waiting');
+	});
+});
+
+describe('the waiting filters', () => {
+	it('sends only the filters that are set', () => {
+		expect(filterParams({ q: '', kind: '', target_type: '', source_type: '' })).toEqual({});
+		expect(filterParams({ q: ' cache ', kind: 'Trap', target_type: '', source_type: 'Agent run' })).toEqual({
+			q: 'cache',
+			kind: 'Trap',
+			source_type: 'Agent run',
+		});
+	});
+	it('cuts the search to 100 characters and ignores blanks', () => {
+		expect(filterParams({ q: 'x'.repeat(150) }).q).toHaveLength(100);
+		expect(hasFilters({ q: '   ' })).toBe(false);
+		expect(hasFilters({ target_type: 'App' })).toBe(true);
+	});
+});
+
+describe('the waiting card words', () => {
+	it('the sub line shows N of M only when filtered', () => {
+		expect(waitingSub(834, 834, false)).toBe('oldest first · 834 waiting');
+		expect(waitingSub(46, 834, true)).toBe('oldest first · 46 of 834 waiting');
+	});
+	it('the bulk buttons carry the count', () => {
+		expect(shownLabel('reject', 46)).toBe('Reject 46 shown');
+		expect(shownLabel('approve', 0)).toBe('Approve 0 shown');
+	});
+	it('the confirm and the done line', () => {
+		expect(bulkAsk('approve', 11)).toEqual({
+			title: 'Approve 11 lessons?',
+			text: 'Every lesson shown, on every page of this filter, goes where it says.',
+			confirm: 'Approve 11',
+		});
+		expect(bulkAsk('reject', 1).title).toBe('Reject 1 lesson?');
+		expect(bulkAsk('reject', 3).text).toBe('Every lesson shown, on every page of this filter, is rejected with this reason.');
+		expect(bulkDone('Approved', 11)).toBe('Approved 11 lessons.');
+		expect(bulkDone('Rejected', 1)).toBe('Rejected 1 lesson.');
+	});
+});
+
+describe('when the skills list was read', () => {
+	it('minutes, hours, days from the server clock', () => {
+		const asOf = '2026-12-05 12:00:00.123456';
+		expect(readAgoText('2026-12-05 11:56:00', asOf)).toBe('Read 4 min ago');
+		expect(readAgoText('2026-12-05 11:59:50', asOf)).toBe('Read just now');
+		expect(readAgoText('2026-12-05 09:00:00', asOf)).toBe('Read 3 h ago');
+		expect(readAgoText('2026-12-03T12:00:00', asOf)).toBe('Read 2 d ago');
+	});
+	it('nothing when the server sent no time', () => {
+		expect(readAgoText(null, '2026-12-05 12:00:00')).toBe('');
+		expect(readAgoText(undefined)).toBe('');
 	});
 });

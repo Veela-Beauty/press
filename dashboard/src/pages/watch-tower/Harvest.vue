@@ -39,10 +39,10 @@ server still renders), PCs on the latest skills and tokens come with part 3. -->
 				<div class="grid grid-cols-2 gap-3 md:grid-cols-5">
 					<WtTile
 						label="Waiting for you"
-						:value="data.waiting.length"
-						:compare="oldestText(data.waiting)"
-						:flag="data.waiting.length ? { kind: 'amber', text: 'Needs review' } : null"
-						:link="data.waiting.length > 0"
+						:value="waiting"
+						:compare="tileOldest(data)"
+						:flag="waiting ? { kind: 'amber', text: 'Needs review' } : null"
+						:link="waiting > 0 && data.waiting.length > 0"
 						@open="open(data.waiting[0].name)"
 					/>
 					<WtTile v-if="data.days" label="New lessons, last 24 h" :value="data.new_24h" :compare="versusText(data.previous_24h)" />
@@ -67,18 +67,14 @@ server still renders), PCs on the latest skills and tokens come with part 3. -->
 						</div>
 					</section>
 
-					<section class="wt-card flex flex-col lg:col-span-2" :class="{ 'lg:col-start-4': !data.days }">
-						<div class="wt-card-h">
-							<h3>Waiting for you</h3>
-							<span class="sub">oldest first · {{ data.waiting.length }} waiting</span>
-						</div>
-						<div v-if="!data.waiting.length" class="p-8 text-center text-base text-gray-600">Nothing waiting.</div>
-						<button v-for="row in data.waiting" :key="row.name" class="wt-li" type="button" @click="open(row.name)">
-							<span class="badge b-gray">{{ row.target_type }}</span>
-							<span class="what"><b>{{ row.title }}</b></span>
-							<span class="end">{{ ageText(row.age_hours) }}</span>
-						</button>
-					</section>
+					<HarvestWaiting
+						class="lg:col-span-2"
+						:class="{ 'lg:col-start-4': !data.days }"
+						:rows="data.waiting"
+						:total="data.waiting_total ?? null"
+						:reload="reloadOverview"
+						@open="open"
+					/>
 				</div>
 
 				<div v-if="data.days || data.repeats" class="grid gap-4 lg:grid-cols-5">
@@ -145,14 +141,17 @@ import { createResource } from 'frappe-ui';
 import WtStackedBars from './WtStackedBars.vue';
 import WtPager from './WtPager.vue';
 import WtTile from './WtTile.vue';
+import HarvestWaiting from './HarvestWaiting.vue';
 import { versus } from './shared';
-import { ageText, anyRepeats, anyWent, errorOf, hasTokens, oldestText, repeatLayers, sourceLayers, TEAM_ROWS, teamPage, tokensText, versusText, wentRows } from './harvest';
+import { anyRepeats, anyWent, errorOf, hasTokens, repeatLayers, sourceLayers, TEAM_ROWS, teamPage, tileOldest, tokensText, versusText, waitingTotal, wentRows } from './harvest';
 
 const route = useRoute();
 const router = useRouter();
 // GET: the method answers GET only; frappe-ui posts by default, which Frappe refuses
 const resource = createResource({ url: 'sanad_ai_control_center.harvest.api.get_overview', method: 'GET', auto: true });
 const data = computed(() => resource.data);
+const waiting = computed(() => (data.value ? waitingTotal(data.value) : 0));
+const reloadOverview = () => resource.reload();
 const layers = computed(() => sourceLayers(data.value?.per_day));
 const repeatVs = computed(() => {
 	const r = data.value?.repeats;

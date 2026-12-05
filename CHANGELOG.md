@@ -4,6 +4,18 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 05-12-2026: Watch Tower, Harvest: waiting list by page, search, filters, bulk; skills read time (0.7.122)
+
+### Changed
+- Watch Tower, Harvest: "Waiting for you" shows 6 lessons a page (it drew all of them, 834 rows, at once), with a
+  search ("Search the title or what happened", 300 ms after typing) and three filters (Kind, Goes to, From); a filter
+  change goes back to page 1. "Reject N shown" and "Approve N shown" decide every lesson the filters match, on all
+  pages, after a confirm (Reject asks one reason for all); the server's refusal (the list changed, more than 500) shows
+  in the confirm. The page then reloads and says "Approved N lessons." The tile counts every waiting lesson and names
+  the oldest. An older server still shows its full list, without the tools. (prototype PRS-SP-39)
+- Watch Tower, Harvest, All skills: "Read N min ago" beside the title, when the list was read from GitHub. Needs
+  sanad_ai_control_center 0.13.1.
+
 ## 05-12-2026: Watch Tower, Harvest: All skills (0.7.121)
 
 ### Added

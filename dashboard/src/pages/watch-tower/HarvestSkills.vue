@@ -26,6 +26,7 @@ sanad_ai_control_center.harvest.api.get_skills (owner only, GET); the filter, th
 			<section v-else-if="data" class="wt-card">
 				<div class="wt-card-h">
 					<h3>Skills</h3>
+					<span v-if="readAgo" class="sub">{{ readAgo }}</span>
 					<span class="sub">{{ view.total }} skills · the score is the audit on each skill's page, 100 in all</span>
 				</div>
 				<p v-if="!data.repo_read" class="hs-note">
@@ -101,7 +102,7 @@ sanad_ai_control_center.harvest.api.get_skills (owner only, GET); the filter, th
 import { computed } from 'vue';
 import { createResource } from 'frappe-ui';
 import WtPager from './WtPager.vue';
-import { errorOf } from './harvest';
+import { errorOf, readAgoText } from './harvest';
 import {
 	SKILL_COLUMNS,
 	SKILL_FILTERS,
@@ -123,6 +124,7 @@ import {
 // GET: the method answers GET only; frappe-ui posts by default, which Frappe refuses
 const resource = createResource({ url: 'sanad_ai_control_center.harvest.api.get_skills', method: 'GET', auto: true });
 const data = computed(() => resource.data);
+const readAgo = computed(() => readAgoText(data.value?.read_at, data.value?.as_of));
 const view = computed(() => skillsPage(data.value?.skills, { ...skillsView, repoRead: data.value?.repo_read }));
 const ariaSort = (key) => (skillsView.sort === key ? SKILL_SORTS[key].direction : 'none');
 </script>
