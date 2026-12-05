@@ -7,7 +7,7 @@ waiting change, and the skill's versions from the source skills repo. Use on the
 				<Breadcrumbs
 					:items="[
 						{ label: 'Watch Tower', route: '/watch-tower/overview' },
-						{ label: 'Harvest', route: '/watch-tower/harvest' },
+						{ label: 'Harvest', route: harvestRoute },
 						{ label: skill, route: `/watch-tower/harvest/skills/${skill}` },
 					]"
 				/>
@@ -79,11 +79,15 @@ waiting change, and the skill's versions from the source skills repo. Use on the
 
 <script setup>
 import { computed, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { createResource } from 'frappe-ui';
 import WtRadar from './WtRadar.vue';
 import { errorOf } from './harvest';
 
 const props = defineProps({ skill: { type: String, required: true } });
+// opened from the All skills list: Harvest in the trail goes back to that list
+const route = useRoute();
+const harvestRoute = computed(() => (route.query.from === 'skills' ? '/watch-tower/harvest/skills' : '/watch-tower/harvest'));
 const resource = createResource({
 	url: 'sanad_ai_control_center.harvest.api.get_skill',
 	method: 'GET',

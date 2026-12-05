@@ -4,6 +4,17 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 05-12-2026: Watch Tower, Harvest: All skills (0.7.121)
+
+### Added
+- Watch Tower, Harvest: "All skills" (prototype PRS-SP-36, view "All skills"), opened by the button in the header of
+  "Where approved lessons went". Every skill with its version, its score from the audit (lowest first, a Low chip under
+  60), its weakest part, the lessons waiting on it and where it lives (the skills repo, or the PCs that hold it).
+  Filters with counts (All, Lessons waiting, Below 80, Not in the skills repo), sortable heads, 20 a page. A skill in
+  the skills repo opens its page, and Harvest there goes back to the list; a skill held only on a PC or in a branch
+  folder is plain text. When the skills repo cannot be read the page says so and lists what it has. Owner only. Needs
+  sanad_ai_control_center 0.13.0.
+
 ## 05-12-2026: Admin Panel Security: gateway block list with Unblock (0.7.120)
 
 ### Added

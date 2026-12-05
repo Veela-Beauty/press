@@ -294,6 +294,11 @@ let router = createRouter({
 			component: () => import('./pages/watch-tower/Harvest.vue'),
 		},
 		{
+			path: '/watch-tower/harvest/skills',
+			name: 'Watch Tower Harvest Skills',
+			component: () => import('./pages/watch-tower/HarvestSkills.vue'),
+		},
+		{
 			path: '/watch-tower/harvest/:name',
 			name: 'Watch Tower Harvest Item',
 			component: () => import('./pages/watch-tower/HarvestItem.vue'),

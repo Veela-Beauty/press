@@ -102,6 +102,7 @@ server still renders), PCs on the latest skills and tokens come with part 3. -->
 						<div class="wt-card-h">
 							<h3>Where approved lessons went</h3>
 							<span class="sub">last 30 days</span>
+							<router-link class="wt-btn hv-all" :to="{ name: 'Watch Tower Harvest Skills' }">All skills</router-link>
 						</div>
 						<div v-if="!anyWent(data.went)" class="p-8 text-center text-base text-gray-600">
 							Nothing approved in the last 30 days.
@@ -171,6 +172,7 @@ const open = (name) => router.push({ name: 'Watch Tower Harvest Item', params: {
 	border-radius: 6px;
 	padding: 8px 16px;
 }
+.hv-all { margin-left: auto; }
 .hv-went { display: grid; grid-template-columns: 1fr auto auto auto; gap: 16px; align-items: baseline;
 	padding: 12px 16px; border-bottom: 1px solid #e9eaec; }
 .hv-went:last-child { border-bottom: 0; }
