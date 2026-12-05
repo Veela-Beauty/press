@@ -56,3 +56,13 @@ export function wentRows(went) {
 export const versusText = (previous) => `previous 24 h: ${previous}`;
 
 export const anyWent = (went) => (went || []).some((w) => w.count > 0);
+
+// Radar geometry (prototype PRS-SP-36, the skill page): one point per part, value / max clamped to 0..1, the first
+// axis straight up, then clockwise.
+export function radarPoints(parts, key, { r = 95, cx = 235, cy = 155 } = {}) {
+	return parts.map((part, i) => {
+		const angle = -Math.PI / 2 + (i * 2 * Math.PI) / parts.length;
+		const share = Math.max(0, Math.min(1, (part[key] ?? 0) / part.max));
+		return [cx + r * share * Math.cos(angle), cy + r * share * Math.sin(angle)];
+	});
+}

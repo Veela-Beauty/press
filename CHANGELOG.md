@@ -4,6 +4,14 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 05-12-2026: Watch Tower, Harvest: the skill page (0.7.117)
+
+### Added
+- Watch Tower, Harvest: a page for one skill (prototype PRS-SP-36, view "A skill"). The skill audit as a radar, now
+  and with the waiting change dashed, the score beside it, the changes waiting for this skill, and the skill's
+  versions from the skills repo with a Diff link to GitHub. An item that goes to a skill now links to its page. Use
+  on the PCs, Roll back, repeats and tokens wait for part 3. Needs sanad_ai_control_center 0.10.0.
+
 ## 05-12-2026: Watch Tower, Harvest page in the prototype's layout (0.7.116)
 
 ### Changed

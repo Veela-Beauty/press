@@ -300,6 +300,12 @@ let router = createRouter({
 			props: true,
 		},
 		{
+			path: '/watch-tower/harvest/skills/:skill',
+			name: 'Watch Tower Harvest Skill',
+			component: () => import('./pages/watch-tower/HarvestSkill.vue'),
+			props: true,
+		},
+		{
 			path: '/backups/overview',
 			name: 'Daman Overview',
 			component: () => import('./pages/backups/BackupOverview.vue'),

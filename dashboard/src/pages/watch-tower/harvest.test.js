@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent } from './harvest';
+import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent, radarPoints } from './harvest';
 
 describe('ages', () => {
 	it('hours under a day, days after', () => {
@@ -80,5 +80,20 @@ describe('where approved lessons went', () => {
 		expect(anyWent([{ count: 0 }, { count: 2 }])).toBe(true);
 		expect(anyWent([{ count: 0 }, { count: 0 }])).toBe(false);
 		expect(anyWent(undefined)).toBe(false);
+	});
+});
+
+describe('the radar', () => {
+	const parts = [1, 2, 3, 4, 5].map((i) => ({ name: `P${i}`, max: 10, value: 10 }));
+	it('a full part sits on the outer ring, the first axis straight up', () => {
+		const [x, y] = radarPoints(parts, 'value', { r: 100, cx: 200, cy: 150 })[0];
+		expect([Math.round(x), Math.round(y)]).toEqual([200, 50]);
+	});
+	it('an empty or missing value sits in the centre, a value over the maximum on the ring', () => {
+		const odd = [{ max: 10, value: 0 }, { max: 10 }, { max: 10, value: 30 }];
+		const pts = radarPoints(odd, 'value', { r: 100, cx: 200, cy: 150 }).map(([x, y]) => [Math.round(x), Math.round(y)]);
+		expect(pts[0]).toEqual([200, 150]);
+		expect(pts[1]).toEqual([200, 150]);
+		expect(Math.round(Math.hypot(pts[2][0] - 200, pts[2][1] - 150))).toBe(100);
 	});
 });
