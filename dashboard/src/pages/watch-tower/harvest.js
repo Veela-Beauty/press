@@ -8,11 +8,71 @@ export function ageText(hours) {
 	return h >= 24 ? `${Math.floor(h / 24)} d ago` : `${Math.max(1, h)} h ago`;
 }
 
-export function oldestText(rows) {
-	if (!rows.length) return 'nothing waiting';
-	const days = Math.floor((rows[0].age_hours || 0) / 24);
+export function oldestHoursText(hours) {
+	const days = Math.floor((hours || 0) / 24);
 	if (!days) return 'oldest today';
 	return `oldest ${days} day${days === 1 ? '' : 's'}`;
+}
+
+export function oldestText(rows) {
+	return rows.length ? oldestHoursText(rows[0].age_hours) : 'nothing waiting';
+}
+
+// The tile: cc 0.13.1 sends the whole count and the oldest age; an older server sent every waiting row.
+export const waitingTotal = (data) => data.waiting_total ?? data.waiting.length;
+export function tileOldest(data) {
+	if (waitingTotal(data) === 0) return 'nothing waiting';
+	return data.oldest_hours != null ? oldestHoursText(data.oldest_hours) : oldestText(data.waiting);
+}
+
+// "Waiting for you" card (prototype PRS-SP-39): filters, the sub line, the bulk buttons and their confirm.
+export const KINDS = ['Lesson', 'Trap', 'Mistake', 'Decision'];
+export const TARGETS = ['Skill', 'App', 'Project'];
+export const SEARCH_MAX = 100;
+export const SEARCH_WAIT_MS = 300;
+
+const lessons = (n) => `${n} lesson${n === 1 ? '' : 's'}`;
+
+// What the server's filters take: only the ones set, the search trimmed to its 100 characters.
+export function filterParams(f) {
+	const out = {};
+	const q = (f.q || '').trim().slice(0, SEARCH_MAX);
+	if (q) out.q = q;
+	for (const key of ['kind', 'target_type', 'source_type']) if (f[key]) out[key] = f[key];
+	return out;
+}
+export const hasFilters = (f) => Object.keys(filterParams(f)).length > 0;
+
+export const waitingSub = (shown, all, filtered) => `oldest first · ${filtered ? `${shown} of ${all}` : all} waiting`;
+export const shownLabel = (action, n) => `${action === 'approve' ? 'Approve' : 'Reject'} ${n} shown`;
+
+export function bulkAsk(action, n) {
+	const approve = action === 'approve';
+	return {
+		title: `${approve ? 'Approve' : 'Reject'} ${lessons(n)}?`,
+		text: approve
+			? 'Every lesson shown, on every page of this filter, goes where it says.'
+			: 'Every lesson shown, on every page of this filter, is rejected with this reason.',
+		confirm: `${approve ? 'Approve' : 'Reject'} ${n}`,
+	};
+}
+export const bulkDone = (status, n) => `${status} ${lessons(n)}.`;
+
+// All skills: "Read 4 min ago" from the time the list was read from GitHub. `asOf` is the server's own clock when it
+// sends one (as the hub pages compute their ages); without it the browser's clock stands in.
+const clock = (value) => Date.parse(String(value).slice(0, 19).replace(' ', 'T'));
+export function readAgoText(readAt, asOf) {
+	if (!readAt) return '';
+	return minutesAgoText(Math.max(0, Math.round(((asOf ? clock(asOf) : Date.now()) - clock(readAt)) / 60000)));
+}
+
+// cc 0.13.1 sends `read_minutes_ago`, counted on the server's own clock: preferred over any browser arithmetic.
+export function minutesAgoText(minutes) {
+	if (typeof minutes !== 'number' || Number.isNaN(minutes) || minutes < 0) return '';
+	if (minutes < 1) return 'Read just now';
+	if (minutes < 60) return `Read ${minutes} min ago`;
+	if (minutes < 1440) return `Read ${Math.round(minutes / 60)} h ago`;
+	return `Read ${Math.round(minutes / 1440)} d ago`;
 }
 
 export function seenText(item) {
