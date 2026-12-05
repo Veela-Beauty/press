@@ -30,6 +30,12 @@ describe('the proposed change', () => {
 		]);
 		expect(diffLines(null)).toEqual([]);
 	});
+	it('splits on Windows line endings too', () => {
+		expect(diffLines('+ a\r\n- b\r\n')).toEqual([
+			{ kind: 'add', text: '+ a' },
+			{ kind: 'del', text: '- b' },
+		]);
+	});
 });
 
 describe('errors', () => {

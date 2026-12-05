@@ -20,7 +20,7 @@ export function seenText(item) {
 
 export function diffLines(change) {
 	return (change || '')
-		.split('\n')
+		.split(/\r?\n/)
 		.filter((text) => text.length)
 		.map((text) => ({ kind: text.startsWith('+') ? 'add' : text.startsWith('-') ? 'del' : 'ctx', text }));
 }
