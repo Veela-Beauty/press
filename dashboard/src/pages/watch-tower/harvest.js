@@ -1,3 +1,5 @@
+import { CLIENT_COLORS, OTHER_COLOR } from './shared';
+
 // Harvest page helpers (prototype PRS-SP-36): pure, so vitest checks them without a browser. Ages come from the
 // server in hours (site time), so the browser's own clock and time zone never change them.
 
@@ -28,3 +30,25 @@ export function diffLines(change) {
 export function errorOf(error) {
 	return error?.messages?.[0] || error?.message || 'Something went wrong';
 }
+
+// The lessons-per-day chart: one layer per source, Watch Tower's own colours (prototype PRS-SP-36).
+export const SOURCES = [
+	{ key: 'PC lesson', name: 'From the PCs', color: CLIENT_COLORS[0] },
+	{ key: 'Agent run', name: 'Agent runs', color: CLIENT_COLORS[1] },
+	{ key: 'Your correction', name: 'Your corrections', color: OTHER_COLOR },
+];
+
+export const sourceLayers = (perDay) =>
+	SOURCES.map((s) => ({ name: s.name, color: s.color, values: perDay?.[s.key] || [] }));
+
+const WENT = { Skill: ['Skills', 'change', 'skill'], App: ['Apps', 'lesson', 'app repo'], Project: ['Projects', 'lesson', 'project'] };
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export function wentRows(went) {
+	return (went || []).map(({ target_type, count, names }) => {
+		const [title, unit, place] = WENT[target_type];
+		return { title, what: plural(count, unit), where: plural(names, place) };
+	});
+}
+
+export const versusText = (previous) => `previous 24 h: ${previous}`;
