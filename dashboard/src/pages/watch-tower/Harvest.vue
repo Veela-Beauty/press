@@ -1,6 +1,7 @@
 <!-- Watch Tower, Harvest (prototype PRS-SP-36, plan ~/docs/plans/2026-12-05-harvest-part1-plan.md): what waits for
 the owner's approval. Data from sanad_ai_control_center.harvest.api.get_overview (Platform Admin, GET). Shows the cards
-that have data today; repeat mistakes, PCs on the latest skills, tokens and the team come with parts 2 and 3. -->
+that have data today; repeat mistakes, the team and releases come from part 2a (each behind its key, so an older
+server still renders), PCs on the latest skills and tokens come with part 3. -->
 <template>
 	<div class="flex h-full flex-col">
 		<div class="sticky top-0 z-10 shrink-0">
@@ -45,6 +46,13 @@ that have data today; repeat mistakes, PCs on the latest skills, tokens and the 
 						@open="open(data.waiting[0].name)"
 					/>
 					<WtTile v-if="data.days" label="New lessons, last 24 h" :value="data.new_24h" :compare="versusText(data.previous_24h)" />
+					<WtTile
+						v-if="data.repeats"
+						label="Repeat mistakes this week, so far"
+						:value="data.repeats.this_week"
+						:compare="repeatVs.text"
+						:tone="repeatVs.tone"
+					/>
 				</div>
 
 				<div class="grid gap-4 lg:grid-cols-5">
@@ -73,8 +81,24 @@ that have data today; repeat mistakes, PCs on the latest skills, tokens and the 
 					</section>
 				</div>
 
-				<div v-if="data.days" class="grid gap-4 lg:grid-cols-5">
-					<section class="wt-card lg:col-span-2 lg:col-start-4">
+				<div v-if="data.days || data.repeats" class="grid gap-4 lg:grid-cols-5">
+					<section v-if="data.repeats" class="wt-card lg:col-span-3">
+						<div class="wt-card-h">
+							<h3>Repeat mistakes per week</h3>
+							<span class="sub">the whole team, last 8 full weeks · lower is better</span>
+						</div>
+						<WtStackedBars
+							v-if="anyRepeats(data.repeats)"
+							:days="data.repeats.weeks"
+							:layers="repeatLayers(data.repeats)"
+							:height="190"
+							:label-step="1"
+							label="Repeat mistakes per week, last 8 full weeks"
+						/>
+						<div v-else class="p-8 text-center text-base text-gray-600">No repeat mistakes in the last 8 full weeks.</div>
+					</section>
+
+					<section v-if="data.days" class="wt-card lg:col-span-2" :class="{ 'lg:col-start-4': !data.repeats }">
 						<div class="wt-card-h">
 							<h3>Where approved lessons went</h3>
 							<span class="sub">last 30 days</span>
@@ -83,22 +107,45 @@ that have data today; repeat mistakes, PCs on the latest skills, tokens and the 
 							Nothing approved in the last 30 days.
 						</div>
 						<div v-for="r in anyWent(data.went) ? wentRows(data.went) : []" :key="r.title" class="hv-went">
-							<b>{{ r.title }}</b><span>{{ r.what }}</span><span>{{ r.where }}</span>
+							<b>{{ r.title }}</b><span>{{ r.what }}</span><span>{{ r.where }}</span><span v-if="r.releases">{{ r.releases }}</span>
 						</div>
 					</section>
 				</div>
+
+				<section v-if="data.team" class="wt-card">
+					<div class="wt-card-h">
+						<h3>The team</h3>
+						<span class="sub">what each person gave the team, last 30 days · their own repeated mistakes stay private to them</span>
+					</div>
+					<div v-if="!data.team.length" class="p-8 text-center text-base text-gray-600">
+						No lessons with a person in the last 30 days.
+					</div>
+					<table v-else class="hv-team">
+						<thead>
+							<tr><th scope="col">Person</th><th scope="col" class="r">Lessons shared</th><th scope="col" class="r">Approved</th></tr>
+						</thead>
+						<tbody>
+							<tr v-for="t in teamPage(data.team, teamAt)" :key="t.person">
+								<td><b>{{ t.person }}</b></td><td class="r">{{ t.shared }}</td><td class="r">{{ t.approved }}</td>
+							</tr>
+						</tbody>
+					</table>
+					<WtPager v-if="data.team.length > TEAM_ROWS" :page="teamAt" :total="data.team.length" :size="TEAM_ROWS" @go="teamAt = $event" />
+				</section>
 			</template>
 		</div>
 	</div>
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { createResource } from 'frappe-ui';
 import WtStackedBars from './WtStackedBars.vue';
+import WtPager from './WtPager.vue';
 import WtTile from './WtTile.vue';
-import { ageText, anyWent, errorOf, oldestText, sourceLayers, versusText, wentRows } from './harvest';
+import { versus } from './shared';
+import { ageText, anyRepeats, anyWent, errorOf, oldestText, repeatLayers, sourceLayers, TEAM_ROWS, teamPage, versusText, wentRows } from './harvest';
 
 const route = useRoute();
 const router = useRouter();
@@ -106,6 +153,11 @@ const router = useRouter();
 const resource = createResource({ url: 'sanad_ai_control_center.harvest.api.get_overview', method: 'GET', auto: true });
 const data = computed(() => resource.data);
 const layers = computed(() => sourceLayers(data.value?.per_day));
+const repeatVs = computed(() => {
+	const r = data.value?.repeats;
+	return r ? versus(r.this_week, r.last_week, 'last week') : { text: '', tone: '' };
+});
+const teamAt = ref(0);
 const done = computed(() => route.query.done || '');
 const open = (name) => router.push({ name: 'Watch Tower Harvest Item', params: { name } });
 </script>
@@ -119,8 +171,13 @@ const open = (name) => router.push({ name: 'Watch Tower Harvest Item', params: {
 	border-radius: 6px;
 	padding: 8px 16px;
 }
-.hv-went { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: baseline;
+.hv-went { display: grid; grid-template-columns: 1fr auto auto auto; gap: 16px; align-items: baseline;
 	padding: 12px 16px; border-bottom: 1px solid #e9eaec; }
 .hv-went:last-child { border-bottom: 0; }
 .hv-went span { color: #6b737b; font-size: 13px; }
+.hv-team { width: 100%; border-collapse: collapse; }
+.hv-team th { text-align: start; color: #7c838b; font-weight: 500; font-size: 13px; padding: 8px 16px; border-bottom: 1px solid #e9eaec; }
+.hv-team td { padding: 8px 16px; border-bottom: 1px solid #e9eaec; }
+.hv-team td b { font-weight: 600; }
+.hv-team .r { text-align: end; }
 </style>

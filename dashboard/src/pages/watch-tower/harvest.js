@@ -47,11 +47,21 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function wentRows(went) {
 	return (went || [])
 		.filter((r) => WENT[r.target_type])
-		.map(({ target_type, count, names }) => {
+		.map(({ target_type, count, names, releases }) => {
 			const [title, unit, place] = WENT[target_type];
-			return { title, what: plural(count, unit), where: plural(names, place) };
+			const row = { title, what: plural(count, unit), where: plural(names, place) };
+			if (target_type === 'Skill' && typeof releases === 'number') row.releases = plural(releases, 'release');
+			return row;
 		});
 }
+
+// Repeat mistakes per week (prototype PRS-SP-36): one slate series, lower is better.
+export const REPEAT_COLOR = '#5b6b7b';
+export const repeatLayers = (repeats) => [{ name: 'Repeat mistakes', color: REPEAT_COLOR, values: repeats?.per_week || [] }];
+export const anyRepeats = (repeats) => (repeats?.per_week || []).some((n) => n > 0);
+
+export const TEAM_ROWS = 5;
+export const teamPage = (team, page) => (team || []).slice(page * TEAM_ROWS, (page + 1) * TEAM_ROWS);
 
 export const versusText = (previous) => `previous 24 h: ${previous}`;
 
