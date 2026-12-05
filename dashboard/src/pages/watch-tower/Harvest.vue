@@ -172,7 +172,7 @@ const open = (name) => router.push({ name: 'Watch Tower Harvest Item', params: {
 	border-radius: 6px;
 	padding: 8px 16px;
 }
-.hv-all { margin-left: auto; }
+.hv-all { margin-inline-start: auto; }
 .hv-went { display: grid; grid-template-columns: 1fr auto auto auto; gap: 16px; align-items: baseline;
 	padding: 12px 16px; border-bottom: 1px solid #e9eaec; }
 .hv-went:last-child { border-bottom: 0; }

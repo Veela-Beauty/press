@@ -123,7 +123,7 @@ import {
 // GET: the method answers GET only; frappe-ui posts by default, which Frappe refuses
 const resource = createResource({ url: 'sanad_ai_control_center.harvest.api.get_skills', method: 'GET', auto: true });
 const data = computed(() => resource.data);
-const view = computed(() => skillsPage(data.value?.skills, skillsView));
+const view = computed(() => skillsPage(data.value?.skills, { ...skillsView, repoRead: data.value?.repo_read }));
 const ariaSort = (key) => (skillsView.sort === key ? SKILL_SORTS[key].direction : 'none');
 </script>
 

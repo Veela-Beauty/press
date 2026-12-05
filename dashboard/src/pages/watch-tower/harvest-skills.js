@@ -48,16 +48,19 @@ export const inRepo = (row) => (row.lives_in || []).some((place) => place.where 
 // A skill's page reads the skills repo's main folder, so only a skill with a place there (no branch folder) opens one.
 export const hasPage = (row) => (row.lives_in || []).some((place) => place.where === REPO && !place.branch);
 
+// "Not in the skills repo" follows the server's in_repo(row, repo_read): with the repo read, only a place in the repo
+// itself counts as in (a branch folder alone does not); with the repo unread, any Skills repo place counts.
 const KEEP = {
 	all: () => true,
 	waiting: (row) => row.waiting > 0,
 	below_80: (row) => row.score < 80,
-	outside: (row) => !inRepo(row),
+	outside: (row, repoRead) => !(repoRead === false ? inRepo(row) : hasPage(row)),
 };
 
 // One page of the list: the rows kept by the filter, in the sort's order. A page past the end shows the last one.
-export function skillsPage(rows, { filter = 'all', sort = 'score', page = 0 } = {}) {
-	const kept = (rows || []).filter(KEEP[filter] || KEEP.all).sort((SKILL_SORTS[sort] || SKILL_SORTS.score).compare);
+export function skillsPage(rows, { filter = 'all', sort = 'score', page = 0, repoRead } = {}) {
+	const keep = KEEP[filter] || KEEP.all;
+	const kept = (rows || []).filter((row) => keep(row, repoRead)).sort((SKILL_SORTS[sort] || SKILL_SORTS.score).compare);
 	const pages = Math.max(1, Math.ceil(kept.length / SKILLS_PAGE_SIZE));
 	const at = Math.min(Math.max(0, page), pages - 1);
 	return { rows: kept.slice(at * SKILLS_PAGE_SIZE, (at + 1) * SKILLS_PAGE_SIZE), total: kept.length, pages, page: at };

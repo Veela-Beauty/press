@@ -52,6 +52,14 @@ describe('the filters', () => {
 		expect(kept('outside')).toEqual(['c-skill']);
 		expect(kept('nonsense')).toHaveLength(4);
 	});
+	it('"Not in the skills repo" follows the server: a branch-only skill is outside when the repo was read, inside when it was not', () => {
+		const branchOnly = skill('e-skill', 90, { lives_in: [{ where: 'Skills repo', branch: 'skills-wt-a', people: ['Eslam'] }] });
+		const all = [...rows, branchOnly];
+		const outside = (repoRead) => names(skillsPage(all, { filter: 'outside', sort: 'name', repoRead }));
+		expect(outside(true)).toEqual(['c-skill', 'e-skill']);
+		expect(outside(undefined)).toEqual(['c-skill', 'e-skill']);
+		expect(outside(false)).toEqual(['c-skill']);
+	});
 	it('a skill is in the repo when one of its places is the skills repo, a branch folder included', () => {
 		expect(inRepo(skill('x', 1))).toBe(true);
 		expect(inRepo(skill('x', 1, { lives_in: [{ where: 'Skills repo', branch: 'skills-wt-a', people: ['Eslam'] }] }))).toBe(true);

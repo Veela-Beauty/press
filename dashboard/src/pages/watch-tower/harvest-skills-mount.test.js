@@ -78,6 +78,28 @@ describe('All skills', () => {
 		expect(w.findAll('tbody tr').map((r) => r.find('.mono').text())).toEqual(['c-skill']);
 	});
 
+	it('the rows under Not in the skills repo are as many as its count says, a branch-only skill included', async () => {
+		const branchOnly = [{ where: 'Skills repo', branch: 'skills-wt-x', people: ['Eslam'] }];
+		const w = page(
+			[skill('a-skill', 90), skill('b-skill', 80, { lives_in: branchOnly }), skill('c-skill', 70, { lives_in: pcOnly })],
+			{ counts: { all: 3, waiting: 0, below_80: 1, outside: 2 } },
+		);
+		const buttons = w.findAll('.hs-filters button');
+		await buttons[3].trigger('click');
+		expect(w.findAll('tbody tr')).toHaveLength(Number(buttons[3].find('.hs-m').text()));
+		expect(w.findAll('tbody tr').map((r) => r.find('.mono').text())).toEqual(['c-skill', 'b-skill']);
+	});
+
+	it('with the repo unread, Not in the skills repo keeps today\'s rule: a branch folder counts as in', async () => {
+		const branchOnly = [{ where: 'Skills repo', branch: 'skills-wt-x', people: ['Eslam'] }];
+		const w = page([skill('b-skill', 80, { lives_in: branchOnly }), skill('c-skill', 70, { lives_in: pcOnly })], {
+			repo_read: false,
+			counts: { all: 2, waiting: 0, below_80: 1, outside: 1 },
+		});
+		await w.findAll('.hs-filters button')[3].trigger('click');
+		expect(w.findAll('tbody tr').map((r) => r.find('.mono').text())).toEqual(['c-skill']);
+	});
+
 	it('a sort head orders the rows and says its order beside it', async () => {
 		const w = page([skill('b-skill', 50), skill('a-skill', 90)]);
 		await w.findAll('thead th button')[0].trigger('click');
