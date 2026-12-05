@@ -183,7 +183,10 @@
 
 		<!-- TAB: Policy -->
 		<template v-if="activeMainTab === 'security'">
-			<ConfidentialSecurity />
+			<div class="space-y-4">
+				<ConfidentialSecurity />
+				<GatewayBlockList />
+			</div>
 		</template>
 
 		<template v-if="activeMainTab === 'policy'">
@@ -222,6 +225,7 @@ import TeamDetail from '../components/admin/TeamDetail.vue';
 import ServerAdmin from '../components/admin/ServerAdmin.vue';
 import AiGovernance from '../components/admin/AiGovernance.vue';
 import ConfidentialSecurity from '../components/admin/ConfidentialSecurity.vue';
+import GatewayBlockList from '../components/admin/GatewayBlockList.vue';
 import AiEscalations from '../components/admin/AiEscalations.vue';
 import AiUsageCost from '../components/admin/AiUsageCost.vue';
 import AiInsights from '../components/admin/AiInsights.vue';
@@ -240,7 +244,7 @@ const API = 'press.api.admin_panel';
 
 export default {
 	name: 'AdminPanel',
-	components: { TeamDetail, ServerAdmin, AiGovernance, AiEscalations, AiUsageCost, AiInsights, AnalyticsGovernance, AiPolicyGate, AdminPanelMcp, StatCard, ConfidentialSecurity, AiSeats, AiProviders, AiPolicies, AiSubscriptions, AiBuySeats },
+	components: { TeamDetail, ServerAdmin, AiGovernance, AiEscalations, AiUsageCost, AiInsights, AnalyticsGovernance, AiPolicyGate, AdminPanelMcp, StatCard, ConfidentialSecurity, GatewayBlockList, AiSeats, AiProviders, AiPolicies, AiSubscriptions, AiBuySeats },
 	setup() {
 		// Expose shared tab constants to the template
 		return { TAB_STRIP_BASE, tabClass };
