@@ -4,6 +4,14 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 05-12-2026: Admin Panel Security: gateway block list with Unblock (0.7.120)
+
+### Added
+- The Security tab of the Admin Panel gains a "Blocked IPs" card: the IPs blocked at the team AI gateway with why
+  and the date (prototype PRS-SP-38). Unblock asks to confirm, shows "Unblocking, within a minute" while the gateway
+  applies it, then "<ip> is unblocked.", or says the change was not applied when nginx refused the list. Needs
+  sanad_ai_control_center 0.12.0.
+
 ## 05-12-2026: Watch Tower, Harvest: tokens per person in the team table (0.7.119)
 
 ### Added
