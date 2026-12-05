@@ -77,6 +77,28 @@ export const setSort = (key) => {
 	skillsView.page = 0;
 };
 
+// A `filter` in the address (the Harvest number cards open the list with it): one of the filters' keys starts the list
+// on it, lowest score first, on page 1. Any other value is ignored. Returns true when it applied one.
+export function applyFilterQuery(value) {
+	if (typeof value !== 'string' || !SKILL_FILTERS.some((f) => f.key === value)) return false;
+	Object.assign(skillsView, { filter: value, sort: 'score', page: 0 });
+	return true;
+}
+
+// The two Harvest number cards (owner 5 Dec): from get_skills' counts and rows. "On this PC only" counts the skills whose
+// only place is a PC.
+export function skillCards(data) {
+	const rows = data?.skills || [];
+	const counts = data?.counts || {};
+	return {
+		below80: counts.below_80 ?? 0,
+		of: counts.all ?? rows.length,
+		belowSixty: rows.filter((row) => row.low_score).length,
+		outside: counts.outside ?? 0,
+		pcOnly: rows.filter((row) => row.lives_in?.length === 1 && row.lives_in[0].where === 'This PC only').length,
+	};
+}
+
 export function dayLabel(iso) {
 	const match = /^\d{4}-(\d{2})-(\d{2})/.exec(iso || '');
 	return match && MONTHS[+match[1] - 1] ? `${+match[2]} ${MONTHS[+match[1] - 1]}` : '';
