@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ageText, oldestText, seenText, diffLines, errorOf } from './harvest';
+import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent } from './harvest';
 
 describe('ages', () => {
 	it('hours under a day, days after', () => {
@@ -43,5 +43,42 @@ describe('errors', () => {
 		expect(errorOf({ messages: ['This item was already decided: Approved.'] })).toBe('This item was already decided: Approved.');
 		expect(errorOf(new Error('Network'))).toBe('Network');
 		expect(errorOf(undefined)).toBe('Something went wrong');
+	});
+});
+
+describe('the lessons-per-day chart', () => {
+	it('one layer per source, in a fixed order, with Watch Tower colours', () => {
+		const layers = sourceLayers({ 'PC lesson': [1, 2], 'Agent run': [0, 1], 'Your correction': [3, 0] });
+		expect(layers.map((l) => l.name)).toEqual(['From the PCs', 'Agent runs', 'Your corrections']);
+		expect(layers.map((l) => l.color)).toEqual(['#2a78d6', '#eb6834', '#4a3aa7']);
+		expect(layers[2].values).toEqual([3, 0]);
+	});
+	it('a source with no rows gets an empty list', () => {
+		expect(sourceLayers({}).map((l) => l.values)).toEqual([[], [], []]);
+	});
+});
+
+describe('where approved lessons went', () => {
+	it('names, units and places, singular and plural', () => {
+		expect(
+			wentRows([
+				{ target_type: 'Skill', count: 13, names: 4 },
+				{ target_type: 'App', count: 1, names: 1 },
+				{ target_type: 'Project', count: 0, names: 0 },
+			]),
+		).toEqual([
+			{ title: 'Skills', what: '13 changes', where: '4 skills' },
+			{ title: 'Apps', what: '1 lesson', where: '1 app repo' },
+			{ title: 'Projects', what: '0 lessons', where: '0 projects' },
+		]);
+	});
+	it('skips a target type it does not know', () => {
+		expect(wentRows([{ target_type: 'Team', count: 1, names: 1 }])).toEqual([]);
+	});
+	it('the comparison line', () => expect(versusText(6)).toBe('previous 24 h: 6'));
+	it('anyWent: true when one count is above zero, false for all zeros or no data', () => {
+		expect(anyWent([{ count: 0 }, { count: 2 }])).toBe(true);
+		expect(anyWent([{ count: 0 }, { count: 0 }])).toBe(false);
+		expect(anyWent(undefined)).toBe(false);
 	});
 });

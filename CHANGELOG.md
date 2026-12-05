@@ -4,6 +4,14 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 05-12-2026: Watch Tower, Harvest page in the prototype's layout (0.7.116)
+
+### Changed
+- Watch Tower, Harvest: the page now follows the prototype for the cards that have data today. Two tiles (waiting
+  for you, new lessons in the last 24 hours against the 24 hours before), new lessons per day for 30 days by where
+  they came from, the waiting list beside it, and where approved lessons went (skills, apps, projects). Repeat
+  mistakes, PCs on the latest skills, tokens and the team wait for parts 2 and 3. Needs sanad_ai_control_center 0.9.0.
+
 ## 05-12-2026: Watch Tower, Harvest: the owner's approval page (0.7.115)
 
 ### Added
