@@ -8,8 +8,8 @@ filters match, on all pages, and send the count shown so the server refuses when
 			<h3>Waiting for you</h3>
 			<span class="sub">{{ sub }}</span>
 			<span v-if="!legacy" class="hv-end">
-				<button class="wt-btn" type="button" :disabled="!shownTotal || busy" @click="ask('reject')">{{ shownLabel('reject', shownTotal) }}</button>
-				<button class="wt-btn" type="button" :disabled="!shownTotal || busy" @click="ask('approve')">{{ shownLabel('approve', shownTotal) }}</button>
+				<button class="wt-btn" type="button" :disabled="!shownTotal || busy || listBusy" @click="ask('reject')">{{ shownLabel('reject', shownTotal) }}</button>
+				<button class="wt-btn" type="button" :disabled="!shownTotal || busy || listBusy" @click="ask('approve')">{{ shownLabel('approve', shownTotal) }}</button>
 			</span>
 		</div>
 
@@ -33,9 +33,9 @@ filters match, on all pages, and send the count shown so the server refuses when
 
 		<div v-if="failed" class="p-8 text-center text-base text-gray-700">
 			<p>{{ failed }}</p>
-			<button class="wt-btn mt-3" type="button" @click="list.reload()">Try again</button>
+			<button class="wt-btn mt-3" type="button" @click="load()">Try again</button>
 		</div>
-		<div v-else-if="!fromOverview && !list.data" class="space-y-2 p-4">
+		<div v-else-if="!fromOverview && !listData" class="space-y-2 p-4">
 			<div v-for="n in PAGE_ROWS" :key="n" class="h-6 animate-pulse rounded bg-gray-100" />
 		</div>
 		<div v-else-if="!rows.length" class="p-8 text-center text-base text-gray-600">
@@ -57,7 +57,7 @@ filters match, on all pages, and send the count shown so the server refuses when
 			<span class="end">{{ ageText(row.age_hours) }}</span>
 		</button>
 
-		<WtPager v-if="!legacy" :page="page" :total="shownTotal" :size="PAGE_ROWS" :busy="list.loading" @go="go" />
+		<WtPager v-if="!legacy" :page="page" :total="shownTotal" :size="PAGE_ROWS" :busy="listBusy" @go="go" />
 
 		<Dialog v-model="asking" :options="{ title: confirm.title, size: 'md' }">
 			<template #body-content>
@@ -69,8 +69,9 @@ filters match, on all pages, and send the count shown so the server refuses when
 					aria-label="Reason"
 					placeholder="Why not (one reason for all)"
 					maxlength="500"
-					@keydown.enter="reason.trim() && !busy && run()"
+					@keydown.enter="reason.trim() && !busy && !refused && asked <= BULK_MAX && run()"
 				/>
+				<p v-if="asked > BULK_MAX" class="mt-3 text-base text-red-700">{{ asked }} lessons match. Narrow the filters to {{ BULK_MAX }} or fewer.</p>
 				<p v-if="refused" class="mt-3 text-base text-red-700">{{ refused }}</p>
 			</template>
 			<template #actions>
@@ -79,7 +80,7 @@ filters match, on all pages, and send the count shown so the server refuses when
 					variant="solid"
 					:theme="action === 'reject' ? 'red' : 'gray'"
 					:loading="busy"
-					:disabled="action === 'reject' && !reason.trim()"
+					:disabled="!!refused || asked > BULK_MAX || (action === 'reject' && !reason.trim())"
 					@click="run"
 				>{{ confirm.confirm }}</Button>
 			</template>
@@ -102,6 +103,7 @@ const props = defineProps({
 defineEmits(['open']);
 
 const API = 'sanad_ai_control_center.harvest.api';
+const BULK_MAX = 500; // the server refuses a bulk action over 500 lessons
 const legacy = computed(() => props.total === null); // an older server sent every row and has no paged read
 const typed = ref('');
 const filters = reactive({ q: '', kind: '', target_type: '', source_type: '' });
@@ -117,13 +119,36 @@ const list = createResource({
 	method: 'GET',
 	makeParams: () => ({ ...params.value, start: page.value * PAGE_ROWS }),
 });
+// Only the latest request's answer is shown: a slow answer to an older search never replaces a newer one, so the
+// rows, the count and the bulk buttons always match what the owner sees (review, 5 Dec).
+const listData = ref(null);
+const listError = ref('');
+const listBusy = ref(false);
+let latest = 0;
+function load() {
+	const mine = ++latest;
+	listBusy.value = true;
+	list.fetch(null, {
+		onSuccess: (data) => {
+			if (mine !== latest) return;
+			listData.value = data;
+			listError.value = '';
+			listBusy.value = false;
+		},
+		onError: (error) => {
+			if (mine !== latest) return;
+			listError.value = errorOf(error);
+			listBusy.value = false;
+		},
+	});
+}
 
 // page 1 with no filter is the overview's own list; everything else is read from get_waiting
 const fromOverview = computed(() => legacy.value || (page.value === 0 && !filtered.value));
-const rows = computed(() => (fromOverview.value ? props.rows : list.data?.rows || []));
-const failed = computed(() => (!fromOverview.value && list.error ? errorOf(list.error) : ''));
-const allWaiting = computed(() => (legacy.value ? props.rows.length : fromOverview.value ? props.total : list.data?.all ?? props.total));
-const shownTotal = computed(() => (fromOverview.value ? allWaiting.value : list.data?.total ?? 0));
+const rows = computed(() => (fromOverview.value ? props.rows : listData.value?.rows || []));
+const failed = computed(() => (!fromOverview.value && listError.value ? listError.value : ''));
+const allWaiting = computed(() => (legacy.value ? props.rows.length : fromOverview.value ? props.total : listData.value?.all ?? props.total));
+const shownTotal = computed(() => (fromOverview.value ? allWaiting.value : listData.value?.total ?? 0));
 const sub = computed(() => waitingSub(shownTotal.value, allWaiting.value, filtered.value));
 
 watch(typed, (value) => {
@@ -135,14 +160,14 @@ watch(
 	() => JSON.stringify(params.value),
 	() => {
 		page.value = 0;
-		if (filtered.value) list.reload();
+		if (filtered.value) load();
 	},
 );
 onBeforeUnmount(() => clearTimeout(timer));
 
 function go(n) {
 	page.value = n;
-	if (n > 0 || filtered.value) list.reload();
+	if (n > 0 || filtered.value) load();
 }
 function clear() {
 	clearTimeout(timer);
@@ -183,7 +208,7 @@ async function run() {
 		// the server's own words (the list changed, over 500); then the page shows what is waiting now
 		refused.value = errorOf(error);
 		props.reload();
-		if (!fromOverview.value) list.reload();
+		if (!fromOverview.value) load();
 	} finally {
 		busy.value = false;
 	}
