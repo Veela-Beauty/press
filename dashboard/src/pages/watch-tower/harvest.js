@@ -63,8 +63,12 @@ export const bulkDone = (status, n) => `${status} ${lessons(n)}.`;
 const clock = (value) => Date.parse(String(value).slice(0, 19).replace(' ', 'T'));
 export function readAgoText(readAt, asOf) {
 	if (!readAt) return '';
-	const minutes = Math.max(0, Math.round(((asOf ? clock(asOf) : Date.now()) - clock(readAt)) / 60000));
-	if (Number.isNaN(minutes)) return '';
+	return minutesAgoText(Math.max(0, Math.round(((asOf ? clock(asOf) : Date.now()) - clock(readAt)) / 60000)));
+}
+
+// cc 0.13.1 sends `read_minutes_ago`, counted on the server's own clock: preferred over any browser arithmetic.
+export function minutesAgoText(minutes) {
+	if (typeof minutes !== 'number' || Number.isNaN(minutes) || minutes < 0) return '';
 	if (minutes < 1) return 'Read just now';
 	if (minutes < 60) return `Read ${minutes} min ago`;
 	if (minutes < 1440) return `Read ${Math.round(minutes / 60)} h ago`;

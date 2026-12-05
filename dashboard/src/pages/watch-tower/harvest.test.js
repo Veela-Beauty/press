@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent, radarPoints, repeatLayers, anyRepeats, teamPage, TEAM_ROWS, hasTokens, tokensText, waitingTotal, tileOldest, oldestHoursText, filterParams, hasFilters, waitingSub, shownLabel, bulkAsk, bulkDone, readAgoText } from './harvest';
+import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent, radarPoints, repeatLayers, anyRepeats, teamPage, TEAM_ROWS, hasTokens, tokensText, waitingTotal, tileOldest, oldestHoursText, filterParams, hasFilters, waitingSub, shownLabel, bulkAsk, bulkDone, readAgoText, minutesAgoText } from './harvest';
 
 describe('ages', () => {
 	it('hours under a day, days after', () => {
@@ -216,5 +216,16 @@ describe('when the skills list was read', () => {
 	it('nothing when the server sent no time', () => {
 		expect(readAgoText(null, '2026-12-05 12:00:00')).toBe('');
 		expect(readAgoText(undefined)).toBe('');
+	});
+});
+
+describe('read time from the server', () => {
+	it('uses the minutes the server counted', () => {
+		expect(minutesAgoText(0)).toBe('Read just now');
+		expect(minutesAgoText(4)).toBe('Read 4 min ago');
+		expect(minutesAgoText(180)).toBe('Read 3 h ago');
+		expect(minutesAgoText(2880)).toBe('Read 2 d ago');
+		expect(minutesAgoText(null)).toBe('');
+		expect(minutesAgoText(-1)).toBe('');
 	});
 });
