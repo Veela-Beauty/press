@@ -176,7 +176,7 @@ const router = useRouter();
 const resource = createResource({ url: 'sanad_ai_control_center.harvest.api.get_overview', method: 'GET', auto: true });
 const data = computed(() => resource.data);
 // The Skills cards read All skills' own call, apart from the overview: its first GitHub read can take about 15 s and
-// must not hold this page. Owner only on the server, so a refusal shows as the cards' error line.
+// must not hold this page. A failed read shows as the cards' error line; the overview's own error box covers a refusal.
 const skills = createResource({ url: 'sanad_ai_control_center.harvest.api.get_skills', method: 'GET', auto: true });
 const skillsState = computed(() => (skills.error ? 'error' : skills.data ? 'ready' : 'loading'));
 const cards = computed(() => skillCards(skills.data));
