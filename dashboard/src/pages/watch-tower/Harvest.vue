@@ -122,7 +122,7 @@ server still renders), PCs on the latest skills and tokens come with part 3. -->
 					</div>
 					<table v-else class="hv-team">
 						<thead>
-							<tr><th>Person</th><th class="r">Lessons shared</th><th class="r">Approved</th></tr>
+							<tr><th scope="col">Person</th><th scope="col" class="r">Lessons shared</th><th scope="col" class="r">Approved</th></tr>
 						</thead>
 						<tbody>
 							<tr v-for="t in teamPage(data.team, teamAt)" :key="t.person">
