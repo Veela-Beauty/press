@@ -2,9 +2,18 @@
 export const POLL_MS = 15000;
 export const POLL_MAX_MS = 3 * 60 * 1000;
 
+export const NGINX_FAIL = 'The last change was not applied: nginx refused the list, so the previous list is back. Nothing else changed.';
+
+const capitalise = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '');
+
 export function rowsOf(data) {
 	const pending = new Set(data?.pending || []);
-	return (data?.blocked || []).map((r) => ({ ip: r.ip, why: r.why, when: r.when, pending: pending.has(r.ip) }));
+	return (data?.blocked || []).map((r) => ({ ip: r.ip, why: capitalise(r.why), when: r.when, pending: pending.has(r.ip) }));
+}
+
+// The server writes the failure as a plain sentence; show it as written.
+export function failText(status) {
+	return status?.message?.trim() || NGINX_FAIL;
 }
 
 export function subText(n) {
@@ -22,10 +31,19 @@ export function appliedIps(waiting, data) {
 }
 
 // Keep reloading while a change is still waiting, for at most three minutes from `since`.
-export function shouldPoll({ data, waiting, since, now }) {
-	if (!data || now - since >= POLL_MAX_MS) return false;
+function unsettled(data, waiting) {
 	const blocked = new Set((data.blocked || []).map((r) => r.ip));
 	return (data.pending || []).length > 0 || (waiting || []).some((ip) => blocked.has(ip));
+}
+
+export function shouldPoll({ data, waiting, since, now }) {
+	if (!data || now - since >= POLL_MAX_MS) return false;
+	return unsettled(data, waiting);
+}
+
+// The three minutes ended and a change is still not applied.
+export function gaveUp({ data, waiting, since, now }) {
+	return !!data && now - since >= POLL_MAX_MS && unsettled(data, waiting);
 }
 
 export function errorOf(error) {

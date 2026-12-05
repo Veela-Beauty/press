@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { describe, it, expect } from 'vitest';
 import { parse, compileTemplate } from '@vue/compiler-sfc';
-import { appliedIps, errorOf, failed, POLL_MAX_MS, rowsOf, shouldPoll, subText } from './gateway-blocklist';
+import { appliedIps, errorOf, failText, failed, gaveUp, NGINX_FAIL, POLL_MAX_MS, rowsOf, shouldPoll, subText } from './gateway-blocklist';
 
 const DATA = {
 	blocked: [
@@ -20,6 +20,10 @@ describe('rowsOf', () => {
 			{ ip: '18.141.188.41', why: 'Key-guessing bot', when: '5 Dec 2026', pending: true },
 		]);
 	});
+	it('shows the why text with its first letter capitalised', () => {
+		const rows = rowsOf({ blocked: [{ ip: '1.1.1.1', why: 'key-guessing bot', when: 'x' }, { ip: '2.2.2.2', why: '', when: 'x' }, { ip: '3.3.3.3', when: 'x' }] });
+		expect(rows.map((r) => r.why)).toEqual(['Key-guessing bot', '', '']);
+	});
 	it('is empty for no data', () => {
 		expect(rowsOf(null)).toEqual([]);
 		expect(rowsOf({ blocked: [] })).toEqual([]);
@@ -33,6 +37,31 @@ describe('subText and failed', () => {
 		expect(failed({ ok: true })).toBe(false);
 		expect(failed(null)).toBe(false);
 		expect(failed(undefined)).toBe(false);
+	});
+});
+
+describe('failText', () => {
+	it('shows the server message as written', () => {
+		const m = 'The request was refused: the IP is not valid. Nothing changed.';
+		expect(failText({ ok: false, message: m })).toBe(m);
+	});
+	it('falls back to the nginx sentence when the message is empty', () => {
+		expect(failText({ ok: false, message: '' })).toBe(NGINX_FAIL);
+		expect(failText({ ok: false, message: '   ' })).toBe(NGINX_FAIL);
+		expect(failText({ ok: false })).toBe(NGINX_FAIL);
+		expect(NGINX_FAIL).toBe('The last change was not applied: nginx refused the list, so the previous list is back. Nothing else changed.');
+	});
+});
+
+describe('gaveUp', () => {
+	const base = { data: DATA, waiting: ['18.141.188.41'], since: 0 };
+	it('is true when the 3 minutes ended and an IP is still pending', () => {
+		expect(gaveUp({ ...base, now: POLL_MAX_MS })).toBe(true);
+	});
+	it('is false inside the 3 minutes, when settled, or with no data', () => {
+		expect(gaveUp({ ...base, now: 1000 })).toBe(false);
+		expect(gaveUp({ data: { ...DATA, pending: [] }, waiting: [], since: 0, now: POLL_MAX_MS })).toBe(false);
+		expect(gaveUp({ ...base, data: null, now: POLL_MAX_MS })).toBe(false);
 	});
 });
 
@@ -81,11 +110,18 @@ describe('GatewayBlockList.vue', () => {
 			'Unblock',
 			'It can reach the gateway again within a minute. It still needs a valid key to get an answer.',
 			'Unblocking, within a minute',
-			'The last change was not applied: nginx refused the list, so the previous list is back. Nothing else changed.',
+			'Still waiting. Reload to check.',
 			'No IP is blocked.',
 			'Try again',
 			' is unblocked.',
 		].forEach((t) => expect(src).toContain(t));
+	});
+	it('shows the server message, a read error line, and stops on unmount', () => {
+		expect(src).toContain('failText(data.status)');
+		expect(src).toContain('Could not refresh the list');
+		expect(src).toContain('onError: afterError');
+		expect(src).toContain('let unmounted = false');
+		expect(src).toContain('unmounted = true');
 	});
 	it('has no long dash, side stripe, uppercase labels or pill buttons', () => {
 		expect(src).not.toMatch(/[–—]/);
