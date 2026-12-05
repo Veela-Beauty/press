@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText } from './harvest';
+import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent } from './harvest';
 
 describe('ages', () => {
 	it('hours under a day, days after', () => {
@@ -76,4 +76,9 @@ describe('where approved lessons went', () => {
 		expect(wentRows([{ target_type: 'Team', count: 1, names: 1 }])).toEqual([]);
 	});
 	it('the comparison line', () => expect(versusText(6)).toBe('previous 24 h: 6'));
+	it('anyWent: true when one count is above zero, false for all zeros or no data', () => {
+		expect(anyWent([{ count: 0 }, { count: 2 }])).toBe(true);
+		expect(anyWent([{ count: 0 }, { count: 0 }])).toBe(false);
+		expect(anyWent(undefined)).toBe(false);
+	});
 });

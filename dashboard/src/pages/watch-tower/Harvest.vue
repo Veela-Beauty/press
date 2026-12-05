@@ -18,8 +18,14 @@ that have data today; repeat mistakes, PCs on the latest skills, tokens and the 
 			<p v-if="done" class="hv-done">{{ done }}</p>
 
 			<div v-if="resource.loading && !data" class="space-y-4">
-				<div class="grid grid-cols-2 gap-3 md:grid-cols-5"><div class="h-24 animate-pulse rounded-lg bg-gray-100" /></div>
-				<div class="h-72 animate-pulse rounded-lg bg-gray-100" />
+				<div class="grid grid-cols-2 gap-3 md:grid-cols-5">
+					<div class="h-24 animate-pulse rounded-lg bg-gray-100" />
+					<div class="h-24 animate-pulse rounded-lg bg-gray-100" />
+				</div>
+				<div class="grid gap-4 lg:grid-cols-5">
+					<div class="h-72 animate-pulse rounded-lg bg-gray-100 lg:col-span-3" />
+					<div class="h-72 animate-pulse rounded-lg bg-gray-100 lg:col-span-2" />
+				</div>
 			</div>
 
 			<div v-else-if="resource.error" class="rounded-lg border p-8 text-center text-base text-gray-700">
@@ -38,11 +44,11 @@ that have data today; repeat mistakes, PCs on the latest skills, tokens and the 
 						:link="data.waiting.length > 0"
 						@open="open(data.waiting[0].name)"
 					/>
-					<WtTile label="New lessons, last 24 h" :value="data.new_24h" :compare="versusText(data.previous_24h)" />
+					<WtTile v-if="data.days" label="New lessons, last 24 h" :value="data.new_24h" :compare="versusText(data.previous_24h)" />
 				</div>
 
 				<div class="grid gap-4 lg:grid-cols-5">
-					<section class="wt-card lg:col-span-3">
+					<section v-if="data.days" class="wt-card lg:col-span-3">
 						<div class="wt-card-h">
 							<h3>New lessons per day</h3>
 							<span class="sub">last 30 days, by where they came from</span>
@@ -53,7 +59,7 @@ that have data today; repeat mistakes, PCs on the latest skills, tokens and the 
 						</div>
 					</section>
 
-					<section class="wt-card flex flex-col lg:col-span-2">
+					<section class="wt-card flex flex-col lg:col-span-2" :class="{ 'lg:col-start-4': !data.days }">
 						<div class="wt-card-h">
 							<h3>Waiting for you</h3>
 							<span class="sub">oldest first · {{ data.waiting.length }} waiting</span>
@@ -67,13 +73,16 @@ that have data today; repeat mistakes, PCs on the latest skills, tokens and the 
 					</section>
 				</div>
 
-				<div class="grid gap-4 lg:grid-cols-5">
+				<div v-if="data.days" class="grid gap-4 lg:grid-cols-5">
 					<section class="wt-card lg:col-span-2 lg:col-start-4">
 						<div class="wt-card-h">
 							<h3>Where approved lessons went</h3>
 							<span class="sub">last 30 days</span>
 						</div>
-						<div v-for="r in wentRows(data.went)" :key="r.title" class="hv-went">
+						<div v-if="!anyWent(data.went)" class="p-8 text-center text-base text-gray-600">
+							Nothing approved in the last 30 days.
+						</div>
+						<div v-for="r in anyWent(data.went) ? wentRows(data.went) : []" :key="r.title" class="hv-went">
 							<b>{{ r.title }}</b><span>{{ r.what }}</span><span>{{ r.where }}</span>
 						</div>
 					</section>
@@ -89,7 +98,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { createResource } from 'frappe-ui';
 import WtStackedBars from './WtStackedBars.vue';
 import WtTile from './WtTile.vue';
-import { ageText, errorOf, oldestText, sourceLayers, versusText, wentRows } from './harvest';
+import { ageText, anyWent, errorOf, oldestText, sourceLayers, versusText, wentRows } from './harvest';
 
 const route = useRoute();
 const router = useRouter();

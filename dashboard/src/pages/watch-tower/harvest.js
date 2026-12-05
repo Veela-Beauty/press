@@ -54,3 +54,5 @@ export function wentRows(went) {
 }
 
 export const versusText = (previous) => `previous 24 h: ${previous}`;
+
+export const anyWent = (went) => (went || []).some((w) => w.count > 0);
