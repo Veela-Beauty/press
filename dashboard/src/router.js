@@ -289,6 +289,17 @@ let router = createRouter({
 			props: true,
 		},
 		{
+			path: '/watch-tower/harvest',
+			name: 'Watch Tower Harvest',
+			component: () => import('./pages/watch-tower/Harvest.vue'),
+		},
+		{
+			path: '/watch-tower/harvest/:name',
+			name: 'Watch Tower Harvest Item',
+			component: () => import('./pages/watch-tower/HarvestItem.vue'),
+			props: true,
+		},
+		{
 			path: '/backups/overview',
 			name: 'Daman Overview',
 			component: () => import('./pages/backups/BackupOverview.vue'),

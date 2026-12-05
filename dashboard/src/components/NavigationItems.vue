@@ -42,6 +42,7 @@ import Bot from '~icons/lucide/bot';
 import FileText from '~icons/lucide/file-text';
 import Lock from '~icons/lucide/lock';
 import Plug from '~icons/lucide/plug';
+import Sprout from '~icons/lucide/sprout';
 import SlidersHorizontal from '~icons/lucide/sliders-horizontal';
 import RefreshCw from '~icons/lucide/refresh-cw';
 import ShoppingCart from '~icons/lucide/shopping-cart';
@@ -181,7 +182,14 @@ export default {
 							route: '/watch-tower/integrations',
 							isActive: ['Watch Tower Integrations', 'Watch Tower Integration Tasks'].includes(routeName),
 						},
-					],
+						{
+							name: 'Harvest',
+							icon: () => h(Sprout),
+							route: '/watch-tower/harvest',
+							isActive: ['Watch Tower Harvest', 'Watch Tower Harvest Item'].includes(routeName),
+							condition: Boolean(this.$session.userPermissions?.data?.admin_access),
+						},
+					].filter((item) => item.condition ?? true),
 				},
 				{
 					name: 'Communications',

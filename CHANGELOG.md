@@ -4,6 +4,18 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 05-12-2026: Watch Tower, Harvest: the owner's approval page (0.7.115)
+
+### Added
+- Watch Tower, Harvest (prototype PRS-SP-36, plan `~/docs/plans/2026-12-05-harvest-part1-plan.md`): the owner's
+  page for proposed changes to skills, app lessons and project lessons. A waiting tile and list (oldest first), an
+  item page (kind, source, where it goes, times seen, what happened, the change line by line) with Approve and
+  Reject (a reason). After a decision the next waiting item opens. Menu entry for Platform Admin only; the server
+  checks it too (needs sanad_ai_control_center 0.8.0).
+
+### Fixed
+- Harvest change lines split on Windows line endings too.
+
 ## 04-12-2026: Benches can sleep when idle (0.7.114)
 
 ### Added
