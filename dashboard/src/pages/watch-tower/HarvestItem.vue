@@ -24,7 +24,7 @@ reason. After a decision the next waiting item opens by itself; with none left, 
 			</div>
 
 			<section v-else-if="item" class="wt-card">
-				<div class="wt-card-h">
+				<div class="wt-card-h hv-head">
 					<h3>{{ item.title }}</h3>
 					<span class="sub">{{ item.position ? `${item.position} of ${item.waiting_total} waiting` : item.status }}</span>
 					<span v-if="item.status === 'Proposed' && !rejecting" class="ml-auto flex gap-2">
@@ -33,7 +33,7 @@ reason. After a decision the next waiting item opens by itself; with none left, 
 					</span>
 				</div>
 
-				<div v-if="rejecting" class="flex gap-2 px-4 pt-4">
+				<div v-if="rejecting" class="flex flex-wrap gap-2 px-4 pt-4">
 					<input
 						ref="reasonInput"
 						v-model="reason"
@@ -140,13 +140,18 @@ async function decide(action) {
 .hv-done { border: 1px solid #cfe9d9; background: #e7f4ec; color: #18794e; border-radius: 6px; padding: 8px 16px; }
 .hv-primary { background: #1a5f7a; border-color: #1a5f7a; color: #fff; }
 .hv-red { background: #fbe9e7; border-color: #fbe9e7; color: #c0392b; }
-.hv-input { flex: 1; border: 1px solid #dfe1e4; border-radius: 6px; padding: 4px 8px; line-height: 20px; }
-.hv-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 24px; margin: 0 0 16px; }
+.hv-input { flex: 1; min-width: 200px; border: 1px solid #dfe1e4; border-radius: 6px; padding: 4px 8px; line-height: 20px; }
+/* Narrow or zoomed windows: the header wraps the buttons under the title, the facts take as many columns as fit,
+   and long names wrap instead of pushing the card past the screen (owner's picture, 5 Dec). */
+.hv-head { flex-wrap: wrap; row-gap: 8px; }
+.hv-head h3 { min-width: 0; overflow-wrap: anywhere; }
+.hv-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 24px; margin: 0 0 16px; }
+.hv-facts > div { min-width: 0; }
 .hv-facts dt, .hv-lbl { color: #7c838b; font-size: 12.5px; margin: 0 0 4px; }
-.hv-facts dd { margin: 0; }
+.hv-facts dd { margin: 0; overflow-wrap: anywhere; }
 .hv-diff { border: 1px solid #e9eaec; border-radius: 6px; overflow: hidden; }
-.hv-diff .file { background: #f8f9fa; border-bottom: 1px solid #e9eaec; padding: 4px 16px; color: #525a64; }
-.hv-diff .l { padding: 4px 16px; white-space: pre-wrap; }
+.hv-diff .file { background: #f8f9fa; border-bottom: 1px solid #e9eaec; padding: 4px 16px; color: #525a64; overflow-wrap: anywhere; }
+.hv-diff .l { padding: 4px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hv-diff .add { background: #e7f4ec; }
 .hv-diff .del { background: #fbe9e7; }
 .hv-diff .ctx { color: #7c838b; }

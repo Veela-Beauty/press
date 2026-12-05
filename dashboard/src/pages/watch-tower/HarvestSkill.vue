@@ -57,7 +57,7 @@ waiting change, and the skill's versions from the source skills repo. Use on the
 						<span class="sub">newest first, from the skills repo</span>
 					</div>
 					<div v-if="!data.versions.length" class="p-8 text-center text-base text-gray-600">No commits found for this skill.</div>
-					<table v-else class="hv-table">
+					<div v-else class="overflow-x-auto"><table class="hv-table">
 						<thead>
 							<tr><th>Version</th><th>Date</th><th>What changed</th><th>Who</th><th><span class="sr-only">Diff</span></th></tr>
 						</thead>
@@ -70,7 +70,7 @@ waiting change, and the skill's versions from the source skills repo. Use on the
 								<td class="text-right"><a class="wt-btn" :href="v.url" target="_blank" rel="noopener" :aria-label="`Diff of ${v.sha} on GitHub, opens in a new tab`">Diff</a></td>
 							</tr>
 						</tbody>
-					</table>
+					</table></div>
 				</section>
 			</template>
 		</div>
