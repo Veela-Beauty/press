@@ -20,6 +20,7 @@ reason. After a decision the next waiting item opens by itself; with none left, 
 			<div v-else-if="resource.error" class="rounded-lg border p-8 text-center text-base text-gray-700">
 				<p class="font-medium text-gray-900">Could not load this item</p>
 				<p class="mt-1">{{ errorOf(resource.error) }}</p>
+				<button class="wt-btn mt-3" type="button" @click="resource.reload()">Try again</button>
 			</div>
 
 			<section v-else-if="item" class="wt-card">
@@ -27,22 +28,23 @@ reason. After a decision the next waiting item opens by itself; with none left, 
 					<h3>{{ item.title }}</h3>
 					<span class="sub">{{ item.position ? `${item.position} of ${item.waiting_total} waiting` : item.status }}</span>
 					<span v-if="item.status === 'Proposed' && !rejecting" class="ml-auto flex gap-2">
-						<button class="wt-btn" type="button" :disabled="busy" @click="rejecting = true">Reject</button>
-						<button class="wt-btn hv-primary" type="button" :disabled="busy" @click="decide('approve')">Approve</button>
+						<button class="wt-btn" type="button" :disabled="busy || resource.loading" @click="startReject">Reject</button>
+						<button class="wt-btn hv-primary" type="button" :disabled="busy || resource.loading" @click="decide('approve')">Approve</button>
 					</span>
 				</div>
 
 				<div v-if="rejecting" class="flex gap-2 px-4 pt-4">
 					<input
+						ref="reasonInput"
 						v-model="reason"
 						class="hv-input"
 						aria-label="Reason"
 						placeholder="Why not"
 						maxlength="500"
-						@keydown.enter="reason.trim() && decide('reject')"
+						@keydown.enter="reason.trim() && !resource.loading && decide('reject')"
 					/>
-					<button class="wt-btn hv-red" type="button" :disabled="busy || !reason.trim()" @click="decide('reject')">Reject</button>
-					<button class="wt-btn" type="button" :disabled="busy" @click="rejecting = false">Cancel</button>
+					<button class="wt-btn hv-red" type="button" :disabled="busy || resource.loading || !reason.trim()" @click="decide('reject')">Reject</button>
+					<button class="wt-btn" type="button" :disabled="busy || resource.loading" @click="rejecting = false">Cancel</button>
 				</div>
 				<p v-if="failed" class="px-4 pt-3 text-base text-red-700">{{ failed }}</p>
 
@@ -68,7 +70,7 @@ reason. After a decision the next waiting item opens by itself; with none left, 
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { call, createResource } from 'frappe-ui';
 import { diffLines, errorOf, seenText } from './harvest';
@@ -82,12 +84,18 @@ const resource = createResource({
 	makeParams: () => ({ name: props.name }),
 	auto: true,
 });
-const item = computed(() => resource.data);
+const item = computed(() => (resource.data?.name === props.name ? resource.data : null));
 const done = computed(() => route.query.done || '');
 const rejecting = ref(false);
 const reason = ref('');
 const busy = ref(false);
 const failed = ref('');
+const reasonInput = ref(null);
+
+function startReject() {
+	rejecting.value = true;
+	nextTick(() => reasonInput.value?.focus());
+}
 
 watch(
 	() => props.name,
@@ -100,13 +108,14 @@ watch(
 );
 
 async function decide(action) {
-	if (busy.value) return;
+	if (busy.value || resource.loading || !item.value) return;
+	const title = item.value.title;
 	busy.value = true;
 	failed.value = '';
 	try {
 		const params = action === 'reject' ? { name: props.name, reason: reason.value } : { name: props.name };
 		const out = await call(`sanad_ai_control_center.harvest.api.${action}`, params);
-		const query = { done: `${out.status}: ${item.value.title}.` };
+		const query = { done: `${out.status}: ${title}.` };
 		if (out.next) router.replace({ name: 'Watch Tower Harvest Item', params: { name: out.next }, query });
 		else router.replace({ name: 'Watch Tower Harvest', query });
 	} catch (error) {
@@ -119,6 +128,7 @@ async function decide(action) {
 
 <style scoped src="./watch-tower.css"></style>
 <style scoped>
+.wt-btn:disabled { opacity: 0.5; cursor: default; }
 .hv-done { border: 1px solid #cfe9d9; background: #e7f4ec; color: #18794e; border-radius: 6px; padding: 8px 16px; }
 .hv-primary { background: #1a5f7a; border-color: #1a5f7a; color: #fff; }
 .hv-red { background: #fbe9e7; border-color: #fbe9e7; color: #c0392b; }
