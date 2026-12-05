@@ -137,9 +137,17 @@ function load() {
 		},
 		onError: (error) => {
 			if (mine !== latest) return;
+			// an answer for another filter must never stay behind the error: no rows, no count, no bulk buttons
+			listData.value = null;
 			listError.value = errorOf(error);
 			listBusy.value = false;
 		},
+	}).catch(() => {
+		// frappe-ui rethrows after onError, and a throw before the request calls neither callback
+		if (mine !== latest) return;
+		listData.value = null;
+		listError.value = listError.value || 'Could not load the list.';
+		listBusy.value = false;
 	});
 }
 
