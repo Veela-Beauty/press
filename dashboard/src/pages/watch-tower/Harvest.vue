@@ -122,11 +122,11 @@ server still renders), PCs on the latest skills and tokens come with part 3. -->
 					</div>
 					<table v-else class="hv-team">
 						<thead>
-							<tr><th scope="col">Person</th><th scope="col" class="r">Lessons shared</th><th scope="col" class="r">Approved</th></tr>
+							<tr><th scope="col">Person</th><th scope="col" class="r">Lessons shared</th><th scope="col" class="r">Approved</th><th v-if="hasTokens(data.team)" scope="col" class="r">Tokens</th></tr>
 						</thead>
 						<tbody>
 							<tr v-for="t in teamPage(data.team, teamAt)" :key="t.person">
-								<td><b>{{ t.person }}</b></td><td class="r">{{ t.shared }}</td><td class="r">{{ t.approved }}</td>
+								<td><b>{{ t.person }}</b></td><td class="r">{{ t.shared }}</td><td class="r">{{ t.approved }}</td><td v-if="hasTokens(data.team)" class="r">{{ tokensText(t.tokens) }}</td>
 							</tr>
 						</tbody>
 					</table>
@@ -145,7 +145,7 @@ import WtStackedBars from './WtStackedBars.vue';
 import WtPager from './WtPager.vue';
 import WtTile from './WtTile.vue';
 import { versus } from './shared';
-import { ageText, anyRepeats, anyWent, errorOf, oldestText, repeatLayers, sourceLayers, TEAM_ROWS, teamPage, versusText, wentRows } from './harvest';
+import { ageText, anyRepeats, anyWent, errorOf, hasTokens, oldestText, repeatLayers, sourceLayers, TEAM_ROWS, teamPage, tokensText, versusText, wentRows } from './harvest';
 
 const route = useRoute();
 const router = useRouter();

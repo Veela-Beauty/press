@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent, radarPoints, repeatLayers, anyRepeats, teamPage, TEAM_ROWS } from './harvest';
+import { ageText, oldestText, seenText, diffLines, errorOf, sourceLayers, wentRows, versusText, anyWent, radarPoints, repeatLayers, anyRepeats, teamPage, TEAM_ROWS, hasTokens, tokensText } from './harvest';
 
 describe('ages', () => {
 	it('hours under a day, days after', () => {
@@ -132,5 +132,20 @@ describe('the team table', () => {
 		expect(teamPage(team, 1).map((t) => t.person)).toEqual(['P6', 'P7', 'P8', 'P9', 'P10']);
 		expect(teamPage(team, 2)).toHaveLength(2);
 		expect(teamPage(undefined, 0)).toEqual([]);
+	});
+});
+
+describe('tokens per person', () => {
+	it('shows millions with one decimal, smaller counts in full', () => {
+		expect(tokensText(69209877)).toBe('69.2 M');
+		expect(tokensText(1000000)).toBe('1.0 M');
+		expect(tokensText(2128)).toBe('2,128');
+		expect(tokensText(0)).toBe('0');
+		expect(tokensText(undefined)).toBe('');
+	});
+	it('shows the column only when the server read tokens', () => {
+		expect(hasTokens([{ person: 'A', tokens: 0 }])).toBe(true);
+		expect(hasTokens([{ person: 'A' }])).toBe(false);
+		expect(hasTokens(undefined)).toBe(false);
 	});
 });

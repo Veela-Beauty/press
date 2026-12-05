@@ -63,6 +63,13 @@ export const anyRepeats = (repeats) => (repeats?.per_week || []).some((n) => n >
 export const TEAM_ROWS = 5;
 export const teamPage = (team, page) => (team || []).slice(page * TEAM_ROWS, (page + 1) * TEAM_ROWS);
 
+// Tokens per person, last 30 days, from Langfuse (cc 0.11.3): the column shows only when the server read them.
+export const hasTokens = (team) => (team || []).some((t) => typeof t.tokens === 'number');
+export function tokensText(n) {
+	if (typeof n !== 'number') return '';
+	return n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n.toLocaleString('en-US');
+}
+
 export const versusText = (previous) => `previous 24 h: ${previous}`;
 
 export const anyWent = (went) => (went || []).some((w) => w.count > 0);

@@ -4,6 +4,12 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 05-12-2026: Watch Tower, Harvest: tokens per person in the team table (0.7.119)
+
+### Added
+- "The team" table gains a Tokens column: each person's tokens for the last 30 days from the team's Langfuse
+  (sanad_ai_control_center 0.11.3), "69.2 M" or "2,128". The column shows only when the server could read them.
+
 ## 05-12-2026: Watch Tower, Harvest: repeats per week, the team, releases (0.7.118)
 
 ### Added
