@@ -39,6 +39,9 @@ class DirectPushes(unittest.TestCase):
 	def test_the_allow_list_ignores_case(self):
 		self.assertEqual(run([push("1", "ElGogary")]), [])
 
+	def test_a_bot_pusher_is_ignored(self):
+		self.assertEqual(run([push("1", "dependabot[bot]")]), [])
+
 	def test_a_merge_button_commit_is_not_direct_even_by_a_teammate(self):
 		self.assertEqual(run([push("1", "MarcoMvher", head="merge1")], by_github={"merge1"}), [])
 
@@ -58,6 +61,23 @@ class DirectPushes(unittest.TestCase):
 		calls = []
 		RULES.direct_pushes([push("1", "elgogary")], "main", ALLOWED, SINCE, lambda sha: calls.append(sha) or False)
 		self.assertEqual(calls, [])
+
+
+class CountByPerson(unittest.TestCase):
+	def test_counts_per_repo_branch_and_person_busiest_first(self):
+		rows = [
+			{"repo": "o/b", "branch": "main", "pusher": "marco"},
+			{"repo": "o/a", "branch": "main", "pusher": "marco"},
+			{"repo": "o/a", "branch": "main", "pusher": "marco"},
+			{"repo": "o/a", "branch": "dev", "pusher": "ali"},
+		]
+		self.assertEqual(
+			RULES.count_by_person(rows),
+			[("o/a", "main", "marco", 2), ("o/a", "dev", "ali", 1), ("o/b", "main", "marco", 1)],
+		)
+
+	def test_no_rows_give_an_empty_table(self):
+		self.assertEqual(RULES.count_by_person([]), [])
 
 
 if __name__ == "__main__":

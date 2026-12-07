@@ -19,7 +19,7 @@ def direct_pushes(events, branch, allowed, since, made_by_github):
 		if event.get("type") != "PushEvent" or payload.get("ref") != ref or event.get("created_at", "") < since:
 			continue
 		pusher = (event.get("actor") or {}).get("login", "")
-		if pusher.lower() in allowed or made_by_github(payload.get("head", "")):
+		if pusher.lower() in allowed or pusher.endswith("[bot]") or made_by_github(payload.get("head", "")):
 			continue
 		found.append(
 			{
@@ -31,3 +31,12 @@ def direct_pushes(events, branch, allowed, since, made_by_github):
 			}
 		)
 	return found
+
+
+def count_by_person(rows):
+	"""Rows with repo, branch and pusher to [(repo, branch, pusher, count)], the busiest first, then by repo name."""
+	counts = {}
+	for row in rows:
+		key = (row["repo"], row["branch"], row["pusher"])
+		counts[key] = counts.get(key, 0) + 1
+	return sorted(((*key, n) for key, n in counts.items()), key=lambda item: (-item[3], item[0], item[1], item[2]))
