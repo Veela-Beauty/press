@@ -1,14 +1,6 @@
 """GitHub integration Watch Tower alerts."""
 import frappe
-from ._helpers import esc, should_send_alert, ts_now
-from .github_push_rules import direct_pushes
-
-# repository -> the branch that must only change through a pull request (production deploys from it)
-WATCHED_BRANCHES = {"accurate-systems/erp_selfstorage": "main"}
-# GitHub logins whose direct pushes are normal (the owner); everyone else is reported
-DIRECT_PUSH_ALLOWED = {"elgogary"}
-# GitHub's events lag behind a push; a wider look-back than the hourly schedule, each event reported once
-PUSH_LOOKBACK_HOURS = 6
+from ._helpers import ts_now
 
 
 def check_github_token_health(doc_dict, rule):
@@ -82,80 +74,4 @@ def _eval_github_token_health():
 		subject=f"\U0001f511 GitHub Token Alert \u2014 {ts}",
 		message=wrap_email("\U0001f511 GitHub Token Health", body, f"Press &bull; {ts}"),
 	)
-	return True
-
-
-def check_github_direct_pushes(doc_dict, rule):
-	"""Email when someone pushes straight to a watched branch instead of merging a pull request.
-
-	Reads the repository's push events with the GitHub App token Press already holds for its App Sources (no new
-	secret). The free GitHub plan cannot block such a push, so this reports it after the fact. Hourly, the finest
-	Watch Tower schedule.
-	"""
-	import datetime
-
-	import requests
-
-	from press.api.github import get_auth_headers
-
-	from ..email_branding import send_alert_email, wrap_email
-
-	cutoff = (
-		datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=PUSH_LOOKBACK_HOURS)
-	).strftime("%Y-%m-%dT%H:%M:%SZ")
-	cache = frappe.cache()
-	new = []
-	for repo, branch in WATCHED_BRANCHES.items():
-		owner, name = repo.split("/")
-		installation = frappe.db.get_value(
-			"App Source",
-			{"repository_owner": owner, "repository": name, "enabled": 1, "github_installation_id": ("!=", "")},
-			"github_installation_id",
-		)
-		if not installation:
-			raise RuntimeError(f"No App Source of {repo} holds a GitHub installation: the push watch cannot read it")
-		headers = get_auth_headers(installation)
-		resp = requests.get(
-			f"https://api.github.com/repos/{repo}/events", params={"per_page": 100}, headers=headers, timeout=20
-		)
-		if resp.status_code != 200:
-			# raised, not skipped: the engine records it on the rule, so a watch that cannot read never looks healthy
-			raise RuntimeError(f"GitHub events for {repo} answered {resp.status_code}: the push watch cannot read it")
-
-		def made_by_github(sha, repo=repo, headers=headers):
-			c = requests.get(f"https://api.github.com/repos/{repo}/commits/{sha}", headers=headers, timeout=20)
-			if c.status_code != 200:
-				return False
-			j = c.json()
-			return (j.get("committer") or {}).get("login") == "web-flow" and j["commit"]["verification"]["verified"]
-
-		for push in direct_pushes(resp.json(), branch, DIRECT_PUSH_ALLOWED, cutoff, made_by_github):
-			if cache.get_value(f"wt:gh_direct_push:{push['id']}", expires=True):
-				continue
-			new.append({**push, "repo": repo, "branch": branch})
-
-	if not new:
-		return False
-	ts = ts_now()
-	rows = "".join(
-		f"<tr><td>{esc(p['repo'])}</td><td>{esc(p['branch'])}</td><td><b>{esc(p['pusher'])}</b></td>"
-		f"<td>{esc(p['at'])} UTC</td>"
-		f"<td><a href='https://github.com/{esc(p['repo'])}/compare/{esc(p['before'])}...{esc(p['head'])}'>commits</a></td></tr>"
-		for p in new
-	)
-	body = (
-		f"<p><b>{len(new)} push(es)</b> went straight to a protected branch, not through a pull request.</p>"
-		f"<table border=\"1\" cellpadding=\"8\" cellspacing=\"0\" style=\"border-collapse:collapse;width:100%;\">"
-		f"<tr style=\"background:#f8fafc\"><th>Repository</th><th>Branch</th><th>Pushed by</th><th>When</th><th>Changes</th></tr>"
-		f"{rows}</table>"
-		"<p style=\"margin-top:12px\">Nothing deploys until a release is approved on AutoDeploy. Read the commits first.</p>"
-	)
-	who = ", ".join(sorted({p["pusher"] for p in new}))
-	send_alert_email(
-		recipients=["eng.elgogary@gmail.com"],
-		subject=f"Direct push to {new[0]['branch']} by {who}: {ts}",
-		message=wrap_email("Direct push to a protected branch", body, f"Press &bull; {ts}"),
-	)
-	for push in new:  # after the send: a failed email is retried on the next run, not lost
-		cache.set_value(f"wt:gh_direct_push:{push['id']}", 1, expires_in_sec=3 * 24 * 60 * 60)
 	return True

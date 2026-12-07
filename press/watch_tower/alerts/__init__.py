@@ -42,7 +42,8 @@ from .site_alerts import (
 from .exposure_alerts import check_public_exposure
 
 # GitHub
-from .github_alerts import check_github_direct_pushes, check_github_token_health
+from .github_alerts import check_github_token_health
+from .github_push_alerts import check_github_direct_push_digest, check_github_direct_pushes
 
 # MCP speed and agent behaviour
 from .mcp_alerts import check_mcp_calls_slow

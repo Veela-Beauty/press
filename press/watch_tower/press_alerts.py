@@ -14,6 +14,7 @@ from .alerts import (  # noqa: F401
 	check_failed_background_jobs,
 	check_stuck_jobs,
 	check_backup_health,
+	check_github_direct_push_digest,
 	check_github_direct_pushes,
 	check_github_token_health,
 	check_server_disk_usage,
