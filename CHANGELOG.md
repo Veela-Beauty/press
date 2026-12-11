@@ -4,6 +4,13 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 11-12-2026: Infrastructure: Secrets tab (0.7.126)
+
+### Added
+- Infrastructure has a fourth tab, Secrets, after Security: one line on what the vault is, an "Open Secrets" button that
+  opens Infisical (infisical.sanadeoi.mvpstorm.com) in a new browser tab, and a note that Tailscale must be on. It is a
+  link, not a frame: Infisical keeps its own sign-in and nothing on it changes. Staff see it, like the page.
+
 ## 05-12-2026: Watch Tower, Harvest: the number row shows Skills below 80 and Not in the skills repo (0.7.123)
 
 ### Added

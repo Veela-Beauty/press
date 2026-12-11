@@ -5,8 +5,8 @@
       <!-- One row: the tabs on the left, the open tab's actions on the right (owner 27 Nov: no empty band, no second
            row). On a phone the page title stays in this row, so the tabs get their own row under it.
            Servers = this page; Inventory = our NetBox (servers, clients, sites, handbooks) inside the page, signed
-           in through AutoDeploy; Wazuh = our security monitoring inside the page (its own sign-in, once). Staff only,
-           like the page. -->
+           in through AutoDeploy; Wazuh = our security monitoring inside the page (its own sign-in, once); Secrets = a
+           link to our vault. Staff only, like the page. -->
       <Header>
         <Breadcrumbs :items="crumbs" />
         <!-- the first tab's text lines up with the page's left edge once the trail has moved to the top bar -->
@@ -42,7 +42,7 @@
             </span>
           </div>
           <a
-            v-else
+            v-else-if="FRAME_URL[tab]"
             :href="FRAME_URL[tab]"
             target="_blank"
             rel="noopener"
@@ -78,6 +78,13 @@
       title="Security"
       class="w-full flex-1 border-0"
     />
+
+    <!-- Secrets: a link out, not a frame. The vault has its own sign-in and opens only with Tailscale on -->
+    <div v-if="tab === 'secrets'" class="flex-1 overflow-auto p-5">
+      <p class="text-base text-gray-900">{{ __('Our Infisical vault: the passwords and keys our servers and apps use.') }}</p>
+      <Button variant="solid" class="mt-4" :label="__('Open Secrets')" @click="openSecrets" />
+      <p class="mt-4 text-sm text-gray-600">{{ __('Tailscale must be on to open it.') }}</p>
+    </div>
 
     <!-- Content area -->
     <div v-show="tab === 'servers'" class="flex-1 overflow-auto p-5">
@@ -165,12 +172,14 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { Button } from 'frappe-ui';
 import Header from '../../components/Header.vue';
 import { TAB_STRIP_PANEL_TOP, TAB_STRIP_DIVIDER, tabClass } from '../../components/_shared/tabClasses.js';
 import { topbarCrumbsEl } from '../../components/topbar';
 import { useInfraTree, useGate0Status, useSecurityFindings, useServerSecurity } from './infra-api';
 import { isManaged, serverSecurityFor } from './infra-derive';
 import { mapHosts, viewQuery } from './infra-map';
+import { __ } from './i18n';
 import ServerList from './ServerList.vue';
 import InfraMap from './InfraMap.vue';
 import NeedsAttention from './NeedsAttention.vue';
@@ -183,10 +192,13 @@ const INVENTORY_URL = 'https://netbox.mvpstorm.com/?sso=autodeploy';
 // Wazuh, our security monitoring (sanadeoi-infra/wazuh on 117) in the AutoDeploy look; its own sign-in; its brand front
 // lets only this page frame it (frame-ancestors, 30 Nov).
 const WAZUH_URL = 'https://kestrel-41.mvpstorm.com/';
+// Infisical, our secrets vault: reachable only over Tailscale, and it refuses frames from other sites
+const SECRETS_URL = 'https://infisical.sanadeoi.mvpstorm.com';
 const TABS = [
   { id: 'servers', label: 'Servers' },
   { id: 'inventory', label: 'Inventory' },
   { id: 'security', label: 'Security' },
+  { id: 'secrets', label: 'Secrets' },
 ];
 const FRAME_URL = { inventory: INVENTORY_URL, security: WAZUH_URL };
 const VIEWS = [
@@ -198,7 +210,7 @@ const VIEWS = [
 // --- Tab, kept in the address (?tab=inventory) so a link or a reload opens the same tab ---
 const route = useRoute();
 const router = useRouter();
-const tab = computed(() => (FRAME_URL[route.query.tab] ? route.query.tab : 'servers'));
+const tab = computed(() => (TABS.some((t) => t.id === route.query.tab) ? route.query.tab : 'servers'));
 const inventoryOpened = ref(tab.value === 'inventory');
 const wazuhOpened = ref(tab.value === 'security');
 watch(tab, (t) => {
@@ -207,6 +219,9 @@ watch(tab, (t) => {
 });
 function setTab(id) {
   router.replace({ query: { ...route.query, tab: id === 'servers' ? undefined : id } });
+}
+function openSecrets() {
+  window.open(SECRETS_URL, '_blank', 'noopener,noreferrer');
 }
 
 // --- Data ---
