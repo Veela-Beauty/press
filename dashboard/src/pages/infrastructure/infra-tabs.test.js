@@ -45,17 +45,16 @@ describe('Infrastructure tabs', () => {
   });
 
   it('"Open full screen" follows the open tab, only on a tab that frames a tool', () => {
-    expect(template).toContain(':href="FRAME_URL[tab]"');
-    expect(template).toContain('v-else-if="FRAME_URL[tab]"');
+    expect(template).toContain(':href="fullScreenUrl"');
+    expect(template).toContain('v-else-if="fullScreenUrl"');
+    expect(script).toContain("tab.value === 'secrets' ? secretsOpen.value && SECRETS_URL : FRAME_URL[tab.value]");
   });
 
-  // The Secrets tab (owner 11 Dec: "link on AutoDeploy tab to see it"): a link out to the vault, never a frame
-  it('opens the vault in a new browser tab from the Secrets tab, without framing it', () => {
+  // The Secrets tab (owner 11 Dec: "when I click open, open it inside"); its states are in secrets-tab.test.js
+  it('keeps the vault in its own part, made on first open of the Secrets tab and kept', () => {
     expect(script).toContain("const SECRETS_URL = 'https://infisical.sanadeoi.mvpstorm.com'");
-    expect(script).toContain("window.open(SECRETS_URL, '_blank', 'noopener,noreferrer')");
-    expect(template).toMatch(/v-if="tab === 'secrets'"/);
-    expect(template).toContain(':label="__(\'Open Secrets\')"');
-    expect(template).toContain('Tailscale must be on to open it.');
+    expect(script).toContain("const secretsOpened = ref(tab.value === 'secrets')");
+    expect(template).toContain('<SecretsTab v-if="secretsOpened" v-show="tab === \'secrets\'" :url="SECRETS_URL"');
     expect(template.match(/<iframe/g)).toHaveLength(2);
   });
 });
