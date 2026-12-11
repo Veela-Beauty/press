@@ -4,6 +4,18 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 11-12-2026: Infrastructure: the vault inside the Secrets tab (0.7.127)
+
+### Changed
+- The Secrets tab no longer sends you to a new browser tab. It shows one card with "Open Secrets"; on the press the vault
+  (Infisical) loads inside the tab, full width and height, behind a grey outline, with "Open full screen" in the tab row.
+  Nothing is loaded from the vault before the press. The vault keeps its own sign-in and may ask for a passkey there.
+- When the vault's page does not arrive (Tailscale off, or the address is not allowed) the tab says "Cannot reach the
+  vault" with "Try again". The vault's front posts one line from its pages; silence after the load means cannot reach.
+- Chrome asks once, "Access other devices on your local network", because a Tailscale address counts as one: Allow. If
+  it was blocked, the card says where the switch is (Local network, behind the icon left of the address).
+- Needs the front on the vault (sanadeoi-infra `sanad-prod/infisical-brand/`), which alone lets this dashboard frame it.
+
 ## 11-12-2026: Infrastructure: Secrets tab (0.7.126)
 
 ### Added
