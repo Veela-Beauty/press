@@ -12,10 +12,10 @@ const script = compileScript(descriptor, { id: rel }).content;
 const template = descriptor.template.content;
 
 describe('Infrastructure tabs', () => {
-  it('has Servers, Inventory and Security, in that order', () => {
+  it('has Servers, Inventory, Security and Secrets, in that order', () => {
     const tabs = script.match(/const TABS = \[([\s\S]*?)\];/)[1];
     const ids = [...tabs.matchAll(/\{ id: '(\w+)', label: '(\w+)' \}/g)].map((m) => m[1]);
-    expect(ids).toEqual(['servers', 'inventory', 'security']);
+    expect(ids).toEqual(['servers', 'inventory', 'security', 'secrets']);
   });
 
   it('offers List, Cards and Map on the Servers tab, the map only in its own view', () => {
@@ -40,12 +40,23 @@ describe('Infrastructure tabs', () => {
   });
 
   it('opens a tab only from the known tabs in the address, else Servers', () => {
-    expect(script).toContain("FRAME_URL[route.query.tab] ? route.query.tab : 'servers'");
+    expect(script).toContain("TABS.some((t) => t.id === route.query.tab) ? route.query.tab : 'servers'");
     expect(script).toContain('const FRAME_URL = { inventory: INVENTORY_URL, security: WAZUH_URL }');
   });
 
-  it('"Open full screen" follows the open tab', () => {
+  it('"Open full screen" follows the open tab, only on a tab that frames a tool', () => {
     expect(template).toContain(':href="FRAME_URL[tab]"');
+    expect(template).toContain('v-else-if="FRAME_URL[tab]"');
+  });
+
+  // The Secrets tab (owner 11 Dec: "link on AutoDeploy tab to see it"): a link out to the vault, never a frame
+  it('opens the vault in a new browser tab from the Secrets tab, without framing it', () => {
+    expect(script).toContain("const SECRETS_URL = 'https://infisical.sanadeoi.mvpstorm.com'");
+    expect(script).toContain("window.open(SECRETS_URL, '_blank', 'noopener,noreferrer')");
+    expect(template).toMatch(/v-if="tab === 'secrets'"/);
+    expect(template).toContain(':label="__(\'Open Secrets\')"');
+    expect(template).toContain('Tailscale must be on to open it.');
+    expect(template.match(/<iframe/g)).toHaveLength(2);
   });
 });
 
