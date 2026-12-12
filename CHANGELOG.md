@@ -4,6 +4,18 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 12-12-2026: Infrastructure: Bench SSH access on the Security tab (0.7.128)
+
+### Added
+- Security has a "Wazuh | Bench SSH" switch, Wazuh first and as before. Bench SSH shows whether the door in front of the
+  bench SSH ports on press-f1 is on, the blocked packet count, the extra addresses with their time left (add, remove,
+  "Use my current address") and the direct sign-ins of the last 7 or 30 days with the person's name.
+- System Manager only: `press.api.bench_ssh` (`get_state`, `add_address`, `remove_address`; changes by POST). It runs
+  `bench-ssh-state show` and `bench-geo add|remove` over SSH as root (sanadeoi-infra `press-f1/`).
+- Needs site config `bench_ssh_gate_host`; without it the view says it is not set up. The host must already be in the
+  `frappe` user's known_hosts.
+- The sign-in list comes from files developers can write to: it helps, it is not proof.
+
 ## 11-12-2026: Infrastructure: the vault inside the Secrets tab (0.7.127)
 
 ### Changed

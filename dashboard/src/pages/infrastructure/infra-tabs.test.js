@@ -35,8 +35,20 @@ describe('Infrastructure tabs', () => {
 
   it('frames the security monitoring on its own address, only once opened, shown only on its tab', () => {
     expect(script).toContain("const WAZUH_URL = 'https://kestrel-41.mvpstorm.com/'");
-    expect(template).toMatch(/v-if="wazuhOpened"\s+v-show="tab === 'security'"\s+:src="WAZUH_URL"/);
+    expect(template).toMatch(/v-if="wazuhOpened"\s+v-show="tab === 'security' && securityView === 'wazuh'"\s+:src="WAZUH_URL"/);
     expect(script).toContain("const wazuhOpened = ref(tab.value === 'security')");
+  });
+
+  // Bench SSH (prototype bench-ssh-access); its states are in bench-ssh.test.js
+  it('keeps Wazuh the default on Security and offers Bench SSH only once its API has allowed the person', () => {
+    expect(script).toContain("const securityView = ref('wazuh')");
+    expect(script).toContain('const benchSshAllowed = ref(false)');
+    expect(template).toMatch(/<div v-if="benchSshAllowed" v-show="tab === 'security'"/);
+    expect(template).toContain('@allowed="benchSshAllowed = true"');
+    expect(template).toMatch(/<BenchSshAccess\s+v-if="wazuhOpened"\s+v-show="benchSshShown"/);
+    expect(script).toContain("tab.value === 'security' && securityView.value === 'bench-ssh'");
+    const views = script.match(/const SECURITY_VIEWS = \[([\s\S]*?)\];/)[1];
+    expect([...views.matchAll(/label: '([\w ]+)'/g)].map((m) => m[1])).toEqual(['Wazuh', 'Bench SSH']);
   });
 
   it('opens a tab only from the known tabs in the address, else Servers', () => {

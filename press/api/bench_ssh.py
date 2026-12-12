@@ -1,0 +1,239 @@
+# Copyright (c) 2026, Frappe and contributors
+# For license information, please see license.txt
+"""Bench SSH access: the country door in front of the bench SSH ports of our app server (sanadeoi-infra
+press-f1/bench-geo). The read is `bench-ssh-state show`, a change is `bench-geo add|remove`, both over SSH as root.
+
+System Manager only. The server's address comes from site config `bench_ssh_gate_host`, with no default here.
+The sign-in rows come from log files that developers can write to: they help, they are not proof.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import re
+import shlex
+import subprocess
+
+import frappe
+
+HOST_KEY = "bench_ssh_gate_host"
+STATE_COMMAND = ("/usr/local/sbin/bench-ssh-state", "show")
+GATE_COMMAND = "/usr/local/sbin/bench-geo"
+SSH = ("ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=5")
+READ_TIMEOUT = 10
+WRITE_TIMEOUT = 40  # bench-geo itself can wait 20 s for its lock
+DURATIONS = ("1h", "1d", "7d", "21d", "never")
+ADDRESS_FORM = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?")
+# what bench-geo refuses as private or reserved
+NOT_PUBLIC = tuple(
+	ipaddress.IPv4Network(n)
+	for n in (
+		"0.0.0.0/8",
+		"10.0.0.0/8",
+		"100.64.0.0/10",
+		"127.0.0.0/8",
+		"169.254.0.0/16",
+		"172.16.0.0/12",
+		"192.0.0.0/24",
+		"192.0.2.0/24",
+		"192.168.0.0/16",
+		"198.18.0.0/15",
+		"198.51.100.0/24",
+		"203.0.113.0/24",
+		"224.0.0.0/3",
+	)
+)
+
+NOT_SET_UP = f"Not set up: {HOST_KEY} is missing from the site config."
+NOT_VALID = "Not a valid address. Use 185.213.154.30 or 185.213.154.0/24."
+READ_FAILED = "Could not read press-f1."
+UNREADABLE = "press-f1 sent a reply this page cannot read."
+NOT_CONFIRMED = "press-f1 did not confirm the change. Check the list before trying again."
+
+
+@frappe.whitelist(methods=["GET"])
+def get_state() -> dict:
+	frappe.only_for("System Manager")
+	if not _host():
+		return {"configured": False, "message": NOT_SET_UP}
+	state = _read_state()
+	return {
+		"configured": True,
+		"now": state.get("now"),
+		"door": state["door"],
+		"extras": state["extras"],
+		"signins": _with_people(state["signins"]),
+		"proxy_signins": state.get("proxy_signins") or {},
+		"collecting_since": state.get("collecting_since"),
+		"my_address": _my_address(),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def add_address(address: str, duration: str, who: str) -> dict:
+	"""Let one address or range in. Adding a listed address again renews its time."""
+	frappe.only_for("System Manager")
+	_require_host()
+	address = _address(address)
+	if duration not in DURATIONS:
+		frappe.throw("Choose how long the address stays: 1 hour, 1 day, 7 days, 21 days or never.")
+	who = str(who or "").strip()
+	if not 1 <= len(who) <= 120 or not who.isprintable():
+		frappe.throw("Say who this is and why, in 1 to 120 characters.")
+	done = _change("add", address, duration, who)
+	# the end of bench-geo's note, so nothing typed in "who" can look like it
+	return {"address": address, "covered": done.endswith("this entry keeps it allowed on its own)")}
+
+
+@frappe.whitelist(methods=["POST"])
+def remove_address(address: str) -> dict:
+	frappe.only_for("System Manager")
+	_require_host()
+	address = _address(address)
+	_change("remove", address)
+	return {"address": address}
+
+
+def _host() -> str:
+	return str(frappe.conf.get(HOST_KEY) or "").strip()
+
+
+def _require_host() -> None:
+	if not _host():
+		frappe.throw(NOT_SET_UP)
+
+
+def _address(value) -> str:
+	"""A public IPv4 address, or a range no wider than /16, in the short form the list shows."""
+	text = str(value or "").strip()
+	if not ADDRESS_FORM.fullmatch(text):
+		frappe.throw(NOT_VALID)
+	try:
+		network = ipaddress.IPv4Network(text, strict=False)
+	except ValueError:
+		frappe.throw(NOT_VALID)
+	if "/" in text and text.split("/")[0] != str(network.network_address):
+		frappe.throw(f"Not a valid range. Write it as {network}.")
+	if network.prefixlen < 16:
+		frappe.throw("This address range is wider than /16. Use /16 or narrower.")
+	if any(network.overlaps(private) for private in NOT_PUBLIC):
+		frappe.throw("This address is private or reserved. Only public addresses can be added.")
+	return str(network.network_address) if network.prefixlen == 32 else str(network)
+
+
+def _run(arguments: tuple, timeout: int, failed: str) -> subprocess.CompletedProcess:
+	"""One command on the server. The screen gets `failed`, never a traceback or the command line."""
+	command = [*SSH, "--", f"root@{_host()}", *(shlex.quote(a) for a in arguments)]
+	done, why = None, ""
+	try:
+		done = subprocess.run(
+			command,
+			stdin=subprocess.DEVNULL,
+			capture_output=True,
+			encoding="utf-8",
+			errors="replace",
+			timeout=timeout,
+			check=False,
+		)
+	except subprocess.TimeoutExpired:
+		why = f"no answer in {timeout} seconds"
+	except OSError as error:
+		why = f"ssh did not start: {error}"
+	if why:
+		# thrown outside the except block: a chained traceback would carry the command line
+		_fail(failed, why)
+	return done
+
+
+def _fail(message: str, detail: str) -> None:
+	# deferred: a failed request is rolled back, and the Error Log row must stay
+	frappe.log_error(title="Bench SSH access", message=detail, defer_insert=True)
+	frappe.throw(message)
+
+
+def _read_state() -> dict:
+	done = _run(STATE_COMMAND, READ_TIMEOUT, READ_FAILED)
+	if done.returncode:
+		_fail(READ_FAILED, f"show ended with {done.returncode}: {(done.stderr or done.stdout)[-500:]}")
+	try:
+		state = json.loads(done.stdout)
+	except ValueError:
+		state = None
+	if not (
+		isinstance(state, dict)
+		and state.get("version") == 1
+		and isinstance(state.get("door"), dict)
+		and all(
+			isinstance(state.get(key), list) and all(isinstance(row, dict) for row in state[key])
+			for key in ("extras", "signins")
+		)
+	):
+		_fail(UNREADABLE, f"show printed: {done.stdout[:500]}")
+	return state
+
+
+def _change(*arguments: str) -> str:
+	"""Run one bench-geo change and return its DONE line."""
+	done = _run((GATE_COMMAND, *arguments), WRITE_TIMEOUT, NOT_CONFIRMED)
+	lines = done.stdout.splitlines()
+	refusal = next((line[5:] for line in lines if line.startswith("STOP ")), None)
+	if refusal is not None:
+		if "is already allowed as a country or server entry" in refusal:
+			frappe.throw("This address is already allowed. Nothing to add.")
+		frappe.throw(f"press-f1 refused: {refusal}")
+	line = next((line for line in lines if line.startswith("DONE ")), None)
+	if done.returncode or line is None:
+		_fail(
+			NOT_CONFIRMED,
+			f"{arguments[0]} ended with {done.returncode}: {(done.stderr or done.stdout)[-500:]}",
+		)
+	return line
+
+
+def _bare(fingerprint) -> str:
+	return str(fingerprint or "").removeprefix("SHA256:").rstrip("=")
+
+
+def _rows(doctype: str, field: str, values: set, fields: list) -> list:
+	return frappe.get_all(doctype, filters={field: ("in", sorted(values))}, fields=fields) if values else []
+
+
+def _with_people(signins: list) -> list:
+	"""Each sign-in with a person: by certificate ID (Press signs a bench certificate with the user's name as its ID),
+	else by the fingerprint of a registered key that only one user holds."""
+	ids = {str(row.get("key_id") or "") for row in signins} - {""}
+	prints = {_bare(row.get("fingerprint")) for row in signins} - {""}
+	holders: dict[str, set] = {}
+	for key in _rows("User SSH Key", "ssh_fingerprint", prints, ["ssh_fingerprint", "user"]):
+		holders.setdefault(key["ssh_fingerprint"], set()).add(key["user"])
+	users = ids.union(*holders.values())
+	names = {
+		u["name"]: u["full_name"] or u["name"] for u in _rows("User", "name", users, ["name", "full_name"])
+	}
+	result = []
+	for row in signins:
+		fingerprint = _bare(row.get("fingerprint"))
+		owners = holders.get(fingerprint, set())
+		person = names.get(str(row.get("key_id") or ""))
+		if not person and len(owners) == 1:
+			person = names.get(next(iter(owners)))
+		result.append(
+			{
+				"time": row.get("time"),
+				"person": person or f"Unknown key {fingerprint[:8]}".strip(),
+				"bench": row.get("bench"),
+				"address": row.get("address"),
+			}
+		)
+	return result
+
+
+def _my_address() -> str | None:
+	"""The address the page was opened from, only when it is public IPv4. Our nginx overwrites X-Forwarded-For with the
+	connecting address, so Frappe's request_ip is the caller's own."""
+	try:
+		address = ipaddress.IPv4Address(str(getattr(frappe.local, "request_ip", "") or ""))
+	except ValueError:
+		return None
+	return None if any(address in private for private in NOT_PUBLIC) else str(address)

@@ -1,0 +1,366 @@
+# Copyright (c) 2026, Frappe and contributors
+# For license information, please see license.txt
+"""Bench SSH access API. Needs no bench and no site, and never opens a connection:
+
+python3 press/api/test_bench_ssh.py
+"""
+
+import importlib.util
+import json
+import shlex
+import subprocess
+import sys
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+class Thrown(Exception):
+	pass
+
+
+def _stub_frappe():
+	stub = types.ModuleType("frappe")
+
+	def whitelist(methods=None, **kwargs):
+		def mark(function):
+			function.http_methods = methods
+			return function
+
+		return mark
+
+	def only_for(role):
+		if role not in stub.roles:
+			raise PermissionError(role)
+
+	def throw(message, *args, **kwargs):
+		raise Thrown(message)
+
+	def get_all(doctype, filters, fields):
+		((field, (operator, values)),) = filters.items()
+		assert operator == "in"
+		return [{f: row[f] for f in fields} for row in stub.tables[doctype] if row[field] in values]
+
+	stub.whitelist, stub.only_for, stub.throw, stub.get_all = whitelist, only_for, throw, get_all
+	stub.log_error = lambda **kwargs: stub.errors.append(kwargs)
+	return stub
+
+
+def _load():
+	"""The module by its path, against the stub; a bench's own frappe is put back afterwards."""
+	stub = _stub_frappe()
+	real = sys.modules.get("frappe")
+	sys.modules["frappe"] = stub
+	try:
+		spec = importlib.util.spec_from_file_location(
+			"bench_ssh_under_test", Path(__file__).with_name("bench_ssh.py")
+		)
+		module = importlib.util.module_from_spec(spec)
+		spec.loader.exec_module(module)
+	finally:
+		if real is None:
+			del sys.modules["frappe"]
+		else:
+			sys.modules["frappe"] = real
+	return module, stub
+
+
+api, frappe = _load()
+
+HOST = "203.0.0.9"
+KEY = "SHA256:AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg"
+STATE = {
+	"version": 1,
+	"now": "2026-12-12T07:30:00+01:00",
+	"door": {
+		"on": True,
+		"blocked_packets": 12,
+		"blocked_since": "2026-12-12T06:35:00+01:00",
+		"lists_age_days": 0,
+	},
+	"extras": [
+		{
+			"address": "185.213.154.30",
+			"who": "Marco, VPN",
+			"added": "2026-12-12T07:00:00+01:00",
+			"expires": None,
+		}
+	],
+	"signins": [],
+	"proxy_signins": {"7": 1, "30": 2},
+	"collecting_since": "2026-12-12T06:35:00+01:00",
+}
+
+
+def reply(stdout="", code=0, stderr=""):
+	return subprocess.CompletedProcess(args=[], returncode=code, stdout=stdout, stderr=stderr)
+
+
+class BenchSshCase(unittest.TestCase):
+	def setUp(self):
+		frappe.roles = {"System Manager"}
+		frappe.conf = {"bench_ssh_gate_host": HOST}
+		frappe.local = types.SimpleNamespace(request_ip="41.233.108.21")
+		frappe.errors = []
+		frappe.tables = {"User": [], "User SSH Key": []}
+		patcher = patch.object(api.subprocess, "run", return_value=reply("DONE added\n"))
+		self.run_ssh = patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def remote(self):
+		"""The command as the server's shell reads it, and the local ssh arguments before it."""
+		command = self.run_ssh.call_args[0][0]
+		at = command.index("--")
+		return shlex.split(" ".join(command[at + 2 :])), command[: at + 2]
+
+	def state(self, **changes):
+		self.run_ssh.return_value = reply(json.dumps({**STATE, **changes}))
+		return api.get_state()
+
+	def refused(self, function, *args):
+		with self.assertRaises(Thrown) as caught:
+			function(*args)
+		return caught
+
+
+class TestGate(BenchSshCase):
+	def test_only_a_system_manager_passes_and_nothing_is_run_for_others(self):
+		for roles in (set(), {"Press Admin", "Press Member"}, {"System User"}):
+			frappe.roles = roles
+			for call in (
+				lambda: api.get_state(),
+				lambda: api.add_address("185.213.154.30", "1d", "Marco"),
+				lambda: api.remove_address("185.213.154.30"),
+			):
+				self.assertRaises(PermissionError, call)
+		self.run_ssh.assert_not_called()
+
+	def test_changes_are_post_only_and_the_read_is_get(self):
+		self.assertEqual(api.get_state.http_methods, ["GET"])
+		self.assertEqual(api.add_address.http_methods, ["POST"])
+		self.assertEqual(api.remove_address.http_methods, ["POST"])
+
+	def test_without_the_host_it_says_not_set_up_and_runs_nothing(self):
+		for conf in ({}, {"bench_ssh_gate_host": "  "}):
+			frappe.conf = conf
+			self.assertEqual(api.get_state(), {"configured": False, "message": api.NOT_SET_UP})
+			self.refused(api.add_address, "185.213.154.30", "1d", "Marco")
+			self.refused(api.remove_address, "185.213.154.30")
+		self.run_ssh.assert_not_called()
+
+
+class TestCommand(BenchSshCase):
+	def test_add_runs_strict_ssh_with_every_remote_argument_quoted(self):
+		who = "Marco's VPN; rm -rf / $(id) `id`"
+		api.add_address("185.213.154.30", "7d", who)
+		remote, local = self.remote()
+		self.assertEqual(remote, ["/usr/local/sbin/bench-geo", "add", "185.213.154.30", "7d", who])
+		self.assertEqual(
+			local,
+			[
+				"ssh",
+				"-o",
+				"BatchMode=yes",
+				"-o",
+				"StrictHostKeyChecking=yes",
+				"-o",
+				"ConnectTimeout=5",
+				"--",
+				f"root@{HOST}",
+			],
+		)
+		options = self.run_ssh.call_args[1]
+		self.assertEqual(options["timeout"], 40)
+		self.assertNotIn("shell", options)
+
+	def test_remove_and_show(self):
+		api.remove_address("185.213.154.0/24")
+		self.assertEqual(self.remote()[0], ["/usr/local/sbin/bench-geo", "remove", "185.213.154.0/24"])
+		self.state()
+		self.assertEqual(self.remote()[0], ["/usr/local/sbin/bench-ssh-state", "show"])
+		self.assertEqual(self.run_ssh.call_args[1]["timeout"], 10)
+
+
+class TestInput(BenchSshCase):
+	def test_addresses_taken_in_their_short_form(self):
+		for typed, sent in (
+			("185.213.154.30", "185.213.154.30"),
+			(" 185.213.154.30/32 ", "185.213.154.30"),
+			("185.213.154.0/24", "185.213.154.0/24"),
+			("41.33.0.0/16", "41.33.0.0/16"),
+		):
+			self.assertEqual(api.add_address(typed, "1d", "x")["address"], sent)
+
+	def test_addresses_refused_before_anything_is_sent(self):
+		for typed in (
+			"",
+			None,
+			"abc",
+			"185.213.154.300",
+			"185.213.154",
+			"185.213.154.30; reboot",
+			"185.213.154.30\n10.0.0.1",
+			"-o",
+			"::1",
+			"١٨٥.213.154.30",
+			"185.213.154.0/33",
+			"185.213.154.30/24",
+			"41.0.0.0/15",
+			"10.0.0.1",
+			"100.64.0.1",
+			"127.0.0.1",
+			"172.16.5.5",
+			"192.168.1.1",
+			"224.0.0.1",
+		):
+			with self.subTest(typed=typed):
+				self.refused(api.add_address, typed, "1d", "x")
+				self.refused(api.remove_address, typed)
+		self.run_ssh.assert_not_called()
+
+	def test_a_range_with_host_bits_is_told_how_to_write_it(self):
+		caught = self.refused(api.add_address, "185.213.154.30/24", "1d", "x")
+		self.assertEqual(str(caught.exception), "Not a valid range. Write it as 185.213.154.0/24.")
+
+	def test_duration_and_who(self):
+		for duration in ("", "2d", "30d", "Never"):
+			self.refused(api.add_address, "185.213.154.30", duration, "x")
+		for who in ("", "   ", None, "a" * 121, "two\nlines", "tab\there", "bell\x07"):
+			with self.subTest(who=who):
+				self.refused(api.add_address, "185.213.154.30", "1d", who)
+		self.run_ssh.assert_not_called()
+		for duration in api.DURATIONS:
+			api.add_address("185.213.154.30", duration, "a" * 120)
+		api.add_address("185.213.154.30", "1d", "ماركو، من الفندق")
+
+
+class TestReplies(BenchSshCase):
+	def test_covered_comes_from_the_note_and_not_from_what_was_typed(self):
+		note = " (it was already allowed by a country, a server or another extra; this entry keeps it allowed on its own)"
+		line = "DONE added 41.1.1.1 (6d 23h left, x), in the live set now"
+		self.run_ssh.return_value = reply(
+			f"WARNING the saved set could not be rewritten: run refresh\n{line}{note}\n"
+		)
+		self.assertTrue(api.add_address("41.1.1.1", "7d", "x")["covered"])
+		self.run_ssh.return_value = reply(f"DONE added 41.1.1.1 (7d left, {note}), in the live set now\n")
+		self.assertFalse(api.add_address("41.1.1.1", "7d", "x")["covered"])
+
+	def test_a_refusal_shows_its_reason(self):
+		self.run_ssh.return_value = reply(
+			"STOP busy: another bench-geo command holds the lock: nothing changed\n", 1
+		)
+		caught = self.refused(api.remove_address, "185.213.154.30")
+		self.assertEqual(
+			str(caught.exception),
+			"press-f1 refused: busy: another bench-geo command holds the lock: nothing changed",
+		)
+		self.run_ssh.return_value = reply(
+			"STOP 95.216.141.38/32 is already allowed as a country or server entry, exactly: nothing changed\n",
+			1,
+		)
+		caught = self.refused(api.add_address, "95.216.141.38", "7d", "Dev box")
+		self.assertEqual(str(caught.exception), "This address is already allowed. Nothing to add.")
+
+	def test_a_failed_connection_never_shows_the_command_or_what_ssh_said(self):
+		secret = f"ssh: connect to host {HOST} port 22: Connection refused"
+		failures = (
+			(reply("", 255, secret), api.READ_FAILED),
+			(reply("", 0), api.UNREADABLE),  # ended well but printed nothing
+			(subprocess.TimeoutExpired(["ssh", f"root@{HOST}"], 40), api.READ_FAILED),
+			(FileNotFoundError("ssh"), api.READ_FAILED),
+		)
+		for failure, read_message in failures:
+			with self.subTest(failure=failure):
+				self.run_ssh.side_effect = [failure, failure]
+				frappe.errors = []
+				add = lambda: api.add_address("185.213.154.30", "1d", "x")  # noqa: E731
+				for call, message in ((add, api.NOT_CONFIRMED), (api.get_state, read_message)):
+					with self.assertRaises(Thrown) as caught:
+						call()
+					self.assertEqual(str(caught.exception), message)
+					# no chained error: its traceback would hold the command line
+					self.assertIsNone(caught.exception.__context__)
+				self.assertEqual([e["defer_insert"] for e in frappe.errors], [True, True])
+
+	def test_a_reply_that_is_not_the_agreed_shape_is_refused(self):
+		for stdout in (
+			"",
+			"STOP no state yet",
+			"[]",
+			json.dumps({**STATE, "version": 2}),
+			json.dumps({**STATE, "door": None}),
+			json.dumps({**STATE, "extras": None}),
+			json.dumps({**STATE, "signins": ["x"]}),
+		):
+			with self.subTest(stdout=stdout[:40]):
+				self.run_ssh.return_value = reply(stdout)
+				self.assertEqual(str(self.refused(api.get_state).exception), api.UNREADABLE)
+
+
+class TestState(BenchSshCase):
+	def signin(self, key_id=None, fingerprint=KEY):
+		return {
+			"time": "2026-12-12T07:00:00+01:00",
+			"key_id": key_id,
+			"fingerprint": fingerprint,
+			"bench": "bench-0017-000006-f1",
+			"address": "41.0.0.1",
+		}
+
+	def people(self, *signins):
+		return [row["person"] for row in self.state(signins=list(signins))["signins"]]
+
+	def test_person_by_certificate_id_then_by_registered_key(self):
+		frappe.tables["User"] = [
+			{"name": "islam@example.com", "full_name": "Islam Hassan"},
+			{"name": "marco@example.com", "full_name": "Marco Maher"},
+			{"name": "bare@example.com", "full_name": None},
+		]
+		frappe.tables["User SSH Key"] = [
+			{"ssh_fingerprint": KEY.removeprefix("SHA256:"), "user": "marco@example.com"}
+		]
+		self.assertEqual(
+			self.people(
+				self.signin("islam@example.com"),
+				self.signin(None),
+				self.signin("bare@example.com"),
+				self.signin("forged", "SHA256:zzzzzzzzzzzz"),
+				self.signin(None, None),
+			),
+			["Islam Hassan", "Marco Maher", "bare@example.com", "Unknown key zzzzzzzz", "Unknown key"],
+		)
+
+	def test_a_key_two_users_registered_names_nobody(self):
+		bare = KEY.removeprefix("SHA256:")
+		frappe.tables["User"] = [{"name": n, "full_name": n} for n in ("a", "b")]
+		frappe.tables["User SSH Key"] = [{"ssh_fingerprint": bare, "user": n} for n in ("a", "b")]
+		self.assertEqual(self.people(self.signin()), ["Unknown key AbCdEfGh"])
+
+	def test_only_the_shown_fields_go_to_the_browser(self):
+		out = self.state(signins=[self.signin("x")], something="else")
+		self.assertEqual(sorted(out["signins"][0]), ["address", "bench", "person", "time"])
+		self.assertNotIn("something", out)
+		self.assertEqual(out["extras"], STATE["extras"])
+		self.assertEqual(out["proxy_signins"], {"7": 1, "30": 2})
+
+	def test_my_address_only_when_public_ipv4(self):
+		self.assertEqual(self.state()["my_address"], "41.233.108.21")
+		for ip in (
+			"10.0.0.5",
+			"127.0.0.1",
+			"192.168.1.4",
+			"100.100.1.1",
+			"2a01:4f9::1",
+			"::ffff:41.1.1.1",
+			"",
+			"junk",
+			None,
+		):
+			with self.subTest(ip=ip):
+				frappe.local.request_ip = ip
+				self.assertIsNone(self.state()["my_address"])
+
+
+if __name__ == "__main__":
+	unittest.main()
