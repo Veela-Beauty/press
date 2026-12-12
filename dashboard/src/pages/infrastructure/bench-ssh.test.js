@@ -54,6 +54,13 @@ const state = (changes = {}) => ({
 const denied = Object.assign(new Error('press.api.bench_ssh.get_state PermissionError'), { exc_type: 'PermissionError' });
 const refusal = (message) => Object.assign(new Error('x'), { messages: [message] });
 
+// a reply the test lets go when it wants
+const held = () => {
+  const reply = {};
+  reply.promise = new Promise((resolve, reject) => Object.assign(reply, { resolve, reject }));
+  return reply;
+};
+
 let page;
 const open = async (answer = state()) => {
   if (answer) getBenchSshState.mockResolvedValue(answer);
@@ -123,15 +130,19 @@ describe('reading', () => {
     expect(page.text()).toContain('9 sign-ins through the SSH proxy');
   });
 
-  it('says nothing and does not ask for the switch when the person may not read', async () => {
-    getBenchSshState.mockRejectedValue(denied);
+  it.each([
+    ['is refused', denied],
+    ['gets a proxy error page', new TypeError('not JSON')],
+    ['gets a server error', refusal('Internal Server Error')],
+  ])('does not ask for the switch when the first read %s', async (_, error) => {
+    getBenchSshState.mockRejectedValue(error);
     await open(null);
     expect(page.emitted('allowed')).toBeUndefined();
     expect(page.text()).not.toContain('Could not read');
   });
 
-  it('says it could not read, with Retry', async () => {
-    getBenchSshState.mockRejectedValueOnce(refusal('Could not read press-f1.'));
+  it('shows the switch and Retry when the API answers that press-f1 could not be read', async () => {
+    getBenchSshState.mockResolvedValueOnce({ configured: true, error: 'Could not read press-f1.' });
     await open(null);
     expect(page.emitted('allowed')).toBeTruthy();
     expect(page.find('[role="alert"]').text()).toMatch(/Could not read press-f1 at \d\d:\d\d\./);
@@ -143,9 +154,12 @@ describe('reading', () => {
     expect(rows('extras')).toHaveLength(3);
   });
 
-  it('keeps the last answer on screen when coming back fails, and says from when it is', async () => {
+  it.each([
+    ['the API says press-f1 gave nothing', () => getBenchSshState.mockResolvedValue({ configured: true, error: 'x' })],
+    ['there is no answer at all', () => getBenchSshState.mockRejectedValue(new TypeError('a proxy error page'))],
+  ])('keeps the last answer on screen and says from when it is, when %s', async (_, fail) => {
     await open();
-    getBenchSshState.mockRejectedValue(new TypeError('a proxy error page'));
+    fail();
     await page.setProps({ shown: true });
     await flushPromises();
     expect(page.find('[role="alert"]').text()).toMatch(/Could not read press-f1 at \d\d:\d\d\. Showing \d\d:\d\d\./);
@@ -247,6 +261,31 @@ describe('adding', () => {
   });
 });
 
+describe('a late reply to an add', () => {
+  it.each([
+    ['succeeds', (reply) => reply.resolve({ address: '41.33.1.2', covered: false })],
+    ['fails', (reply) => reply.reject(refusal('This address is already allowed. Nothing to add.'))],
+  ])('leaves a newly opened dialog alone when the earlier one %s', async (outcome, settle) => {
+    await open();
+    await press('Add address');
+    await fill('41.33.1.2', 'First');
+    const late = held();
+    addBenchSshAddress.mockReturnValueOnce(late.promise);
+    await submit();
+    await press('Cancel', dialog());
+    await press('Add address');
+    await fill('41.33.9.9', 'Second');
+    settle(late);
+    await flushPromises();
+    expect(inputs().map((i) => i.element.value)).toEqual(['41.33.9.9', 'Second']);
+    expect(dialog().find('[data-test="address-error"]').exists()).toBe(false);
+    expect(toast.success.mock.calls.map((c) => c[0])).toEqual(outcome === 'succeeds' ? ['Added 41.33.1.2 for 7 days.'] : []);
+    addBenchSshAddress.mockResolvedValue({ address: '41.33.9.9', covered: false });
+    await submit();
+    expect(addBenchSshAddress).toHaveBeenLastCalledWith({ address: '41.33.9.9', duration: '7d', who: 'Second' });
+  });
+});
+
 describe('removing', () => {
   const ask = () => button('Remove 185.213.154.30').trigger('click');
 
@@ -254,7 +293,9 @@ describe('removing', () => {
     await open();
     await ask();
     expect(dialog().text()).toContain('Remove 185.213.154.30?');
-    expect(dialog().text()).toContain('It is blocked at once, unless Egypt, Saudi Arabia or our servers already include it.');
+    expect(dialog().text()).toContain(
+      'It is blocked at once, unless another entry, Egypt, Saudi Arabia or our servers already include it.',
+    );
     await press('Cancel', dialog());
     expect(removeBenchSshAddress).not.toHaveBeenCalled();
   });
@@ -277,6 +318,28 @@ describe('removing', () => {
     await press('Remove', dialog());
     await press('Remove', dialog());
     expect(removeBenchSshAddress).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['succeeds', (reply) => reply.resolve({})],
+    ['fails', (reply) => reply.reject(refusal('press-f1 refused: busy'))],
+  ])('leaves the next removal alone when an earlier one %s late', async (outcome, settle) => {
+    await open();
+    await ask();
+    const late = held();
+    removeBenchSshAddress.mockReturnValueOnce(late.promise);
+    await press('Remove', dialog());
+    await press('Cancel', dialog());
+    await button('Remove 94.200.66.18').trigger('click');
+    settle(late);
+    await flushPromises();
+    expect(dialog().text()).toContain('Remove 94.200.66.18?');
+    expect(dialog().find('[data-test="remove-error"]').exists()).toBe(false);
+    // the toast names what was really removed, never what is on screen now
+    expect(toast.success.mock.calls).toEqual(outcome === 'succeeds' ? [['Removed 185.213.154.30.']] : []);
+    removeBenchSshAddress.mockResolvedValue({});
+    await press('Remove', dialog());
+    expect(removeBenchSshAddress).toHaveBeenLastCalledWith('94.200.66.18');
   });
 
   it('stays open with the reason when refused', async () => {

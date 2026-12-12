@@ -25,6 +25,8 @@ READ_TIMEOUT = 10
 WRITE_TIMEOUT = 40  # bench-geo itself can wait 20 s for its lock
 DURATIONS = ("1h", "1d", "7d", "21d", "never")
 ADDRESS_FORM = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}(/[0-9]{1,2})?")
+# the invisible marks that come with text copied from right-to-left chats
+DIRECTION_MARKS = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 # what bench-geo refuses as private or reserved
 NOT_PUBLIC = tuple(
 	ipaddress.IPv4Network(n)
@@ -57,7 +59,10 @@ def get_state() -> dict:
 	frappe.only_for("System Manager")
 	if not _host():
 		return {"configured": False, "message": NOT_SET_UP}
-	state = _read_state()
+	state, problem = _read_state()
+	if problem:
+		# as data, not as an error: the page shows its switch only to someone this call has answered
+		return {"configured": True, "error": problem}
 	return {
 		"configured": True,
 		"now": state.get("now"),
@@ -78,10 +83,12 @@ def add_address(address: str, duration: str, who: str) -> dict:
 	address = _address(address)
 	if duration not in DURATIONS:
 		frappe.throw("Choose how long the address stays: 1 hour, 1 day, 7 days, 21 days or never.")
-	who = str(who or "").strip()
+	# every kind of space becomes one plain space
+	who = " ".join(DIRECTION_MARKS.sub("", str(who or "")).split())
 	if not 1 <= len(who) <= 80 or not who.isprintable():  # bench-geo keeps 80
 		frappe.throw("Say who this is and why, in 1 to 80 characters.")
 	done = _change("add", address, duration, who)
+	_log().info(f"added {address} for {duration} by {frappe.session.user}")
 	# the end of bench-geo's note, so nothing typed in "who" can look like it
 	return {"address": address, "covered": done.endswith("this entry keeps it allowed on its own)")}
 
@@ -92,6 +99,7 @@ def remove_address(address: str) -> dict:
 	_require_host()
 	address = _address(address)
 	_change("remove", address)
+	_log().info(f"removed {address} by {frappe.session.user}")
 	return {"address": address}
 
 
@@ -122,10 +130,16 @@ def _address(value) -> str:
 	return str(network.network_address) if network.prefixlen == 32 else str(network)
 
 
-def _run(arguments: tuple, timeout: int, failed: str) -> subprocess.CompletedProcess:
-	"""One command on the server. The screen gets `failed`, never a traceback or the command line."""
+def _log():
+	logger = frappe.logger("bench_ssh")
+	logger.setLevel("INFO")  # the live site writes errors only
+	return logger
+
+
+def _run(arguments: tuple, timeout: int) -> tuple[subprocess.CompletedProcess | None, str]:
+	"""One command on the server: the finished process, or why there is none. Nothing is raised from here, so no
+	chained traceback can carry the command line to the screen."""
 	command = [*SSH, "--", f"root@{_host()}", *(shlex.quote(a) for a in arguments)]
-	done, why = None, ""
 	try:
 		done = subprocess.run(
 			command,
@@ -137,25 +151,28 @@ def _run(arguments: tuple, timeout: int, failed: str) -> subprocess.CompletedPro
 			check=False,
 		)
 	except subprocess.TimeoutExpired:
-		why = f"no answer in {timeout} seconds"
+		return None, f"no answer in {timeout} seconds"
 	except OSError as error:
-		why = f"ssh did not start: {error}"
-	if why:
-		# thrown outside the except block: a chained traceback would carry the command line
-		_fail(failed, why)
-	return done
+		return None, f"ssh did not start: {error}"
+	return done, ""
+
+
+def _record(detail: str) -> None:
+	# deferred: a read, and a failed change, are rolled back, and the Error Log row must stay
+	frappe.log_error(title="Bench SSH access", message=detail, defer_insert=True)
 
 
 def _fail(message: str, detail: str) -> None:
-	# deferred: a failed request is rolled back, and the Error Log row must stay
-	frappe.log_error(title="Bench SSH access", message=detail, defer_insert=True)
+	_record(detail)
 	frappe.throw(message)
 
 
-def _read_state() -> dict:
-	done = _run(STATE_COMMAND, READ_TIMEOUT, READ_FAILED)
-	if done.returncode:
-		_fail(READ_FAILED, f"show ended with {done.returncode}: {(done.stderr or done.stdout)[-500:]}")
+def _read_state() -> tuple[dict | None, str]:
+	"""The state, or the sentence for the screen saying why there is none."""
+	done, why = _run(STATE_COMMAND, READ_TIMEOUT)
+	if done is None or done.returncode:
+		_record(why or f"show ended with {done.returncode}: {(done.stderr or done.stdout)[-500:]}")
+		return None, READ_FAILED
 	try:
 		state = json.loads(done.stdout)
 	except ValueError:
@@ -169,13 +186,16 @@ def _read_state() -> dict:
 			for key in ("extras", "signins")
 		)
 	):
-		_fail(UNREADABLE, f"show printed: {done.stdout[:500]}")
-	return state
+		_record(f"show printed: {done.stdout[:500]}")
+		return None, UNREADABLE
+	return state, ""
 
 
 def _change(*arguments: str) -> str:
 	"""Run one bench-geo change and return its DONE line."""
-	done = _run((GATE_COMMAND, *arguments), WRITE_TIMEOUT, NOT_CONFIRMED)
+	done, why = _run((GATE_COMMAND, *arguments), WRITE_TIMEOUT)
+	if done is None:
+		_fail(NOT_CONFIRMED, why)
 	lines = done.stdout.splitlines()
 	refusal = next((line[5:] for line in lines if line.startswith("STOP ")), None)
 	if refusal is not None:

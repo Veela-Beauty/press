@@ -7,6 +7,7 @@ python3 press/api/test_bench_ssh.py
 
 import importlib.util
 import json
+import logging
 import shlex
 import subprocess
 import sys
@@ -42,7 +43,14 @@ def _stub_frappe():
 		assert operator == "in"
 		return [{f: row[f] for f in fields} for row in stub.tables[doctype] if row[field] in values]
 
+	def logger(name):
+		# at ERROR, as the live site hands it out
+		made = logging.getLogger(f"stub-{name}")
+		made.setLevel(logging.ERROR)
+		return made
+
 	stub.whitelist, stub.only_for, stub.throw, stub.get_all = whitelist, only_for, throw, get_all
+	stub.logger, stub.session = logger, types.SimpleNamespace(user="admin@example.com")
 	stub.log_error = lambda **kwargs: stub.errors.append(kwargs)
 	return stub
 
@@ -226,13 +234,23 @@ class TestInput(BenchSshCase):
 	def test_duration_and_who(self):
 		for duration in ("", "2d", "30d", "Never"):
 			self.refused(api.add_address, "185.213.154.30", duration, "x")
-		for who in ("", "   ", None, "a" * 81, "two\nlines", "tab\there", "bell\x07"):
+		for who in ("", "   ", "\u00a0\u200f \t", None, "a" * 81, "bell\x07"):
 			with self.subTest(who=who):
 				self.refused(api.add_address, "185.213.154.30", "1d", who)
 		self.run_ssh.assert_not_called()
 		for duration in api.DURATIONS:
 			api.add_address("185.213.154.30", duration, "a" * 80)
-		api.add_address("185.213.154.30", "1d", "ماركو، من الفندق")
+
+	def test_who_loses_direction_marks_and_keeps_one_plain_space_between_words(self):
+		for typed, sent in (
+			("\u200fماركو،\u00a0من\u200e الفندق\u061c", "ماركو، من الفندق"),  # noqa: RUF001
+			("\u202aMarco\u202c \u2067Maher\u2069\u202e", "Marco Maher"),
+			("  two\nlines\t and\u2028 \u202fthree ", "two lines and three"),
+			("\u200f" + "a" * 80, "a" * 80),  # counted after cleaning
+		):
+			with self.subTest(typed=typed):
+				api.add_address("185.213.154.30", "1d", typed)
+				self.assertEqual(self.remote()[0][-1], sent)
 
 
 class TestReplies(BenchSshCase):
@@ -262,40 +280,65 @@ class TestReplies(BenchSshCase):
 		caught = self.refused(api.add_address, "95.216.141.38", "7d", "Dev box")
 		self.assertEqual(str(caught.exception), "This address is already allowed. Nothing to add.")
 
-	def test_a_failed_connection_never_shows_the_command_or_what_ssh_said(self):
+	def test_a_failed_change_never_shows_the_command_or_what_ssh_said(self):
 		secret = f"ssh: connect to host {HOST} port 22: Connection refused"
-		failures = (
-			(reply("", 255, secret), api.READ_FAILED),
-			(reply("", 0), api.UNREADABLE),  # ended well but printed nothing
-			(subprocess.TimeoutExpired(["ssh", f"root@{HOST}"], 40), api.READ_FAILED),
-			(FileNotFoundError("ssh"), api.READ_FAILED),
-		)
-		for failure, read_message in failures:
-			with self.subTest(failure=failure):
-				self.run_ssh.side_effect = [failure, failure]
-				frappe.errors = []
-				add = lambda: api.add_address("185.213.154.30", "1d", "x")  # noqa: E731
-				for call, message in ((add, api.NOT_CONFIRMED), (api.get_state, read_message)):
-					with self.assertRaises(Thrown) as caught:
-						call()
-					self.assertEqual(str(caught.exception), message)
-					# no chained error: its traceback would hold the command line
-					self.assertIsNone(caught.exception.__context__)
-				self.assertEqual([e["defer_insert"] for e in frappe.errors], [True, True])
-
-	def test_a_reply_that_is_not_the_agreed_shape_is_refused(self):
-		for stdout in (
-			"",
-			"STOP no state yet",
-			"[]",
-			json.dumps({**STATE, "version": 2}),
-			json.dumps({**STATE, "door": None}),
-			json.dumps({**STATE, "extras": None}),
-			json.dumps({**STATE, "signins": ["x"]}),
+		for failure in (
+			reply("", 255, secret),
+			reply("", 0),  # ended well but printed nothing
+			subprocess.TimeoutExpired(["ssh", f"root@{HOST}"], 40),
+			FileNotFoundError("ssh"),
 		):
-			with self.subTest(stdout=stdout[:40]):
-				self.run_ssh.return_value = reply(stdout)
-				self.assertEqual(str(self.refused(api.get_state).exception), api.UNREADABLE)
+			with self.subTest(failure=failure):
+				self.run_ssh.side_effect = [failure]
+				frappe.errors = []
+				with self.assertRaises(Thrown) as caught:
+					api.add_address("185.213.154.30", "1d", "x")
+				self.assertEqual(str(caught.exception), api.NOT_CONFIRMED)
+				# no chained error: its traceback would hold the command line
+				self.assertIsNone(caught.exception.__context__)
+				self.assertEqual([e["defer_insert"] for e in frappe.errors], [True])
+
+	def test_a_failed_read_is_answered_as_data(self):
+		# a 502 page from the proxy and a refusal both look like errors to the browser: only an answer may say
+		# "this person can see the page, press-f1 is the problem"
+		for failure, message in (
+			(reply("", 255, f"ssh: connect to host {HOST}"), api.READ_FAILED),
+			(reply("STOP no state yet", 1), api.READ_FAILED),
+			(subprocess.TimeoutExpired(["ssh", f"root@{HOST}"], 10), api.READ_FAILED),
+			(FileNotFoundError("ssh"), api.READ_FAILED),
+			(reply("", 0), api.UNREADABLE),
+			(reply("[]"), api.UNREADABLE),
+			(reply(json.dumps({**STATE, "version": 2})), api.UNREADABLE),
+			(reply(json.dumps({**STATE, "door": None})), api.UNREADABLE),
+			(reply(json.dumps({**STATE, "extras": None})), api.UNREADABLE),
+			(reply(json.dumps({**STATE, "signins": ["x"]})), api.UNREADABLE),
+		):
+			with self.subTest(failure=failure):
+				self.run_ssh.side_effect = [failure]
+				frappe.errors = []
+				self.assertEqual(api.get_state(), {"configured": True, "error": message})
+				self.assertEqual([e["defer_insert"] for e in frappe.errors], [True])
+
+
+class TestChangeLog(BenchSshCase):
+	def test_who_added_and_removed_is_written_although_the_site_logs_errors_only(self):
+		with self.assertLogs("stub-bench_ssh", level="INFO") as written:
+			api.add_address("185.213.154.30", "7d", "Marco")
+			api.remove_address("185.213.154.30")
+		self.assertEqual(
+			[record.getMessage() for record in written.records],
+			[
+				"added 185.213.154.30 for 7d by admin@example.com",
+				"removed 185.213.154.30 by admin@example.com",
+			],
+		)
+
+	def test_nothing_is_logged_as_done_when_it_was_refused(self):
+		self.run_ssh.return_value = reply("STOP busy: nothing changed", 1)
+		with patch.object(logging.Logger, "info") as info:
+			self.refused(api.add_address, "185.213.154.30", "7d", "Marco")
+			self.refused(api.remove_address, "185.213.154.30")
+		info.assert_not_called()
 
 
 class TestState(BenchSshCase):

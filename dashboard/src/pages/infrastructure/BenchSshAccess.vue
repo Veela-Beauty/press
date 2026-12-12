@@ -1,6 +1,6 @@
 <!-- Infrastructure > Security > Bench SSH (prototype bench-ssh-access, approved 12 Dec): is the door in front of the
-     bench SSH ports on, which extra addresses are let in by hand, and who signed in. System Manager only: the read
-     itself says who may see it (the `allowed` event). Everything from the server is shown as text, never as HTML: the
+     bench SSH ports on, which extra addresses are let in by hand, and who signed in. System Manager only: an answer to
+     the read says who may see it (the `allowed` event). Everything from the server is shown as text, never as HTML: the
      sign-in rows come from files developers can write to. -->
 <template>
   <div class="min-h-0 flex-1 overflow-auto px-5 pb-6">
@@ -218,7 +218,7 @@
     <Dialog v-model="removal.open" :options="{ title: `Remove ${removal.address}?`, size: 'sm' }">
       <template #body-content>
         <p class="text-base text-gray-600">
-          It is blocked at once, unless Egypt, Saudi Arabia or our servers already include it.
+          It is blocked at once, unless another entry, Egypt, Saudi Arabia or our servers already include it.
         </p>
         <p v-if="removal.error" role="alert" class="mt-3 text-sm text-red-700" data-test="remove-error">{{ removal.error }}</p>
       </template>
@@ -240,7 +240,7 @@ import { addBenchSshAddress, getBenchSshState, removeBenchSshAddress } from './i
 
 // `shown`: this view is on screen; coming back to it reads again
 const props = defineProps({ shown: { type: Boolean, default: false } });
-// the API let this person read (or failed for another reason than permission): the view switch may show
+// the API has answered this person, with the state or with why press-f1 gave none: the view switch may show
 const emit = defineEmits(['allowed']);
 
 const PAGE = 12;
@@ -281,6 +281,7 @@ const state = ref(null); // the last good answer stays on screen when a later re
 const loading = ref(false);
 const failedAt = ref('');
 let reads = 0;
+let answered = false;
 
 async function load() {
   const read = ++reads;
@@ -288,13 +289,16 @@ async function load() {
   try {
     const answer = await getBenchSshState();
     if (read !== reads) return; // an older read must not overwrite a newer one
-    state.value = answer;
-    failedAt.value = '';
+    answered = true;
     emit('allowed');
-  } catch (error) {
-    if (read !== reads || error?.exc_type === 'PermissionError' || error?.response?.status === 403) return;
-    failedAt.value = clock(Date.now());
-    emit('allowed');
+    if (answer.error) failedAt.value = clock(Date.now()); // press-f1 gave no state
+    else {
+      state.value = answer;
+      failedAt.value = '';
+    }
+  } catch {
+    // no answer at all (refused, or a proxy's error page): only someone it has answered before is told
+    if (read === reads && answered) failedAt.value = clock(Date.now());
   } finally {
     if (read === reads) loading.value = false;
   }
@@ -338,7 +342,10 @@ function checkAddress(text) {
 
 const BLANK = { address: '', who: '', duration: '7d', addressError: '', whoError: '', error: '', saving: false };
 const form = reactive({ open: false, ...BLANK });
+// a reply belongs to the opening of the dialog that sent it: a later opening is left alone
+let addOpening = 0;
 function openAdd() {
+  addOpening += 1;
   Object.assign(form, BLANK, { open: true });
 }
 function useMine() {
@@ -356,11 +363,12 @@ async function add() {
   form.error = '';
   if (form.addressError || form.whoError) return;
   form.saving = true;
+  const opening = addOpening;
   const listed = new Set(extras.value.map((row) => row.address));
   const duration = DURATIONS.find((d) => d.value === form.duration);
   try {
     const done = await addBenchSshAddress({ address, duration: duration.value, who });
-    form.open = false;
+    if (opening === addOpening) form.open = false;
     const life = duration.value === 'never' ? 'until you remove it' : `for ${duration.label}`;
     // a listed address that is added again is "already allowed" by its own entry: that is a renewal, nothing to say
     const covered = done.covered && !listed.has(done.address);
@@ -369,18 +377,21 @@ async function add() {
     load();
   } catch (error) {
     const message = messageOf(error);
-    if (/^(This address|Not a valid)/.test(message)) form.addressError = message;
-    else {
-      form.error = message;
-      load(); // it may have gone through: show the list as it is now
+    const aboutAddress = /^(This address|Not a valid)/.test(message);
+    if (opening === addOpening) {
+      if (aboutAddress) form.addressError = message;
+      else form.error = message;
     }
+    if (!aboutAddress) load(); // it may have gone through: show the list as it is now
   } finally {
-    form.saving = false;
+    if (opening === addOpening) form.saving = false;
   }
 }
 
 const removal = reactive({ open: false, address: '', error: '', saving: false });
+let removeOpening = 0;
 function openRemove(address) {
+  removeOpening += 1;
   Object.assign(removal, { open: true, address, error: '', saving: false });
 }
 
@@ -388,14 +399,16 @@ async function remove() {
   if (removal.saving || !removal.open) return;
   removal.saving = true;
   removal.error = '';
+  const opening = removeOpening;
+  const { address } = removal;
   try {
-    await removeBenchSshAddress(removal.address);
-    removal.open = false;
-    toast.success(`Removed ${removal.address}.`);
+    await removeBenchSshAddress(address);
+    if (opening === removeOpening) removal.open = false;
+    toast.success(`Removed ${address}.`);
   } catch (error) {
-    removal.error = messageOf(error);
+    if (opening === removeOpening) removal.error = messageOf(error);
   } finally {
-    removal.saving = false;
+    if (opening === removeOpening) removal.saving = false;
     load();
   }
 }
