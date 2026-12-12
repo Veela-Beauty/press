@@ -68,7 +68,7 @@ def get_state() -> dict:
 		"now": state.get("now"),
 		"door": state["door"],
 		"extras": state["extras"],
-		"signins": _with_people(state["signins"]),
+		"signins": _with_people(_issued(state["signins"])),
 		"proxy_signins": state.get("proxy_signins") or {},
 		"collecting_since": state.get("collecting_since"),
 		"my_address": _my_address(),
@@ -219,34 +219,43 @@ def _rows(doctype: str, field: str, values: set, fields: list) -> list:
 	return frappe.get_all(doctype, filters={field: ("in", sorted(values))}, fields=fields) if values else []
 
 
-def _with_people(signins: list) -> list:
-	"""Each sign-in with a person: by certificate ID (Press signs a bench certificate with the user's name as its ID),
-	else by the fingerprint of a registered key that only one user holds."""
-	ids = {str(row.get("key_id") or "") for row in signins} - {""}
-	prints = {_bare(row.get("fingerprint")) for row in signins} - {""}
-	holders: dict[str, set] = {}
-	for key in _rows("User SSH Key", "ssh_fingerprint", prints, ["ssh_fingerprint", "user"]):
-		holders.setdefault(key["ssh_fingerprint"], set()).add(key["user"])
-	users = ids.union(*holders.values())
-	names = {
-		u["name"]: u["full_name"] or u["name"] for u in _rows("User", "name", users, ["name", "full_name"])
-	}
-	result = []
-	for row in signins:
-		fingerprint = _bare(row.get("fingerprint"))
-		owners = holders.get(fingerprint, set())
-		person = names.get(str(row.get("key_id") or ""))
-		if not person and len(owners) == 1:
-			person = names.get(next(iter(owners)))
-		result.append(
-			{
-				"time": row.get("time"),
-				"person": person or f"Unknown key {fingerprint[:8]}".strip(),
-				"bench": row.get("bench"),
-				"address": row.get("address"),
-			}
+def _issued(signins: list) -> list:
+	"""Only the sign-ins made with a certificate Press issued to that person: the key's fingerprint and the certificate
+	ID together. Text that merely looks like a sign-in line has no such pair."""
+	pairs = [(_bare(row.get("fingerprint")), str(row.get("key_id") or "")) for row in signins]
+	wanted = {(fingerprint, user) for fingerprint, user in pairs if fingerprint and user}
+	# a certificate record holds the fingerprint with its base64 padding, sshd writes it without
+	stored = {fingerprint + "=" for fingerprint, _ in wanted}
+	records = _rows("SSH Certificate", "ssh_fingerprint", stored, ["ssh_fingerprint", "user"])
+	found = {(_bare(record["ssh_fingerprint"]), record["user"]) for record in records}
+	if wanted - found:
+		# removing a key deletes its certificate records, and the sign-ins made with them stay true
+		for data in frappe.get_all(
+			"Deleted Document", filters={"deleted_doctype": "SSH Certificate"}, pluck="data"
+		):
+			record = json.loads(data)
+			found.add((_bare(record.get("ssh_fingerprint")), record.get("user")))
+	kept = [row for row, pair in zip(signins, pairs, strict=True) if pair in wanted & found]
+	if len(kept) < len(signins):
+		_log().warning(
+			f"{len(signins) - len(kept)} sign-in lines match no certificate Press issued: not shown"
 		)
-	return result
+	return kept
+
+
+def _with_people(signins: list) -> list:
+	"""Each sign-in with the person's name: Press signs a bench certificate with the user's name as its ID."""
+	users = {str(row["key_id"]) for row in signins}
+	names = {u["name"]: u["full_name"] for u in _rows("User", "name", users, ["name", "full_name"])}
+	return [
+		{
+			"time": row.get("time"),
+			"person": names.get(str(row["key_id"])) or str(row["key_id"]),
+			"bench": row.get("bench"),
+			"address": row.get("address"),
+		}
+		for row in signins
+	]
 
 
 def _my_address() -> str | None:

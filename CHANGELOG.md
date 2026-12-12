@@ -20,6 +20,8 @@ This file documents changes (current commit level since, no tagged releases yet)
 - Site config `bench_ssh_gate_host`; without it the view says it is not set up. The host must already be in the `frappe`
   user's known_hosts.
 
+- A sign-in is listed only when Press issued a certificate with that key to that person (records since deleted count
+  too); the number of other lines is written to the log.
 - The sign-in list comes from files developers can write to: it helps, it is not proof.
 
 ## 11-12-2026: Infrastructure: the vault inside the Secrets tab (0.7.127)

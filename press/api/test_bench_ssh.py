@@ -38,10 +38,13 @@ def _stub_frappe():
 	def throw(message, *args, **kwargs):
 		raise Thrown(message)
 
-	def get_all(doctype, filters, fields):
-		((field, (operator, values)),) = filters.items()
-		assert operator == "in"
-		return [{f: row[f] for f in fields} for row in stub.tables[doctype] if row[field] in values]
+	def get_all(doctype, filters, fields=None, pluck=None):
+		stub.queries.append(doctype)
+		((field, want),) = filters.items()
+		values = want[1] if isinstance(want, tuple) else [want]
+		assert not isinstance(want, tuple) or want[0] == "in"
+		rows = [row for row in stub.tables[doctype] if row[field] in values]
+		return [row[pluck] for row in rows] if pluck else [{f: row[f] for f in fields} for row in rows]
 
 	def logger(name):
 		# at ERROR, as the live site hands it out
@@ -111,7 +114,8 @@ class BenchSshCase(unittest.TestCase):
 		frappe.conf = {"bench_ssh_gate_host": HOST}
 		frappe.local = types.SimpleNamespace(request_ip="41.233.108.21")
 		frappe.errors = []
-		frappe.tables = {"User": [], "User SSH Key": []}
+		frappe.queries = []
+		frappe.tables = {"User": [], "SSH Certificate": [], "Deleted Document": []}
 		patcher = patch.object(api.subprocess, "run", return_value=reply("DONE added\n"))
 		self.run_ssh = patcher.start()
 		self.addCleanup(patcher.stop)
@@ -354,34 +358,63 @@ class TestState(BenchSshCase):
 	def people(self, *signins):
 		return [row["person"] for row in self.state(signins=list(signins))["signins"]]
 
-	def test_person_by_certificate_id_then_by_registered_key(self):
+	def issue(self, user, fingerprint=KEY, deleted=False):
+		# Press stores the fingerprint with base64 padding and without the "SHA256:" that sshd writes
+		record = {"ssh_fingerprint": fingerprint.removeprefix("SHA256:") + "=", "user": user}
+		if deleted:
+			row = {"deleted_doctype": "SSH Certificate", "data": json.dumps(record)}
+			frappe.tables["Deleted Document"].append(row)
+		else:
+			frappe.tables["SSH Certificate"].append(record)
+
+	def test_a_certificate_press_issued_is_shown_with_the_persons_name(self):
 		frappe.tables["User"] = [
 			{"name": "islam@example.com", "full_name": "Islam Hassan"},
-			{"name": "marco@example.com", "full_name": "Marco Maher"},
 			{"name": "bare@example.com", "full_name": None},
 		]
-		frappe.tables["User SSH Key"] = [
-			{"ssh_fingerprint": KEY.removeprefix("SHA256:"), "user": "marco@example.com"}
-		]
+		self.issue("islam@example.com")
+		self.issue("bare@example.com", "SHA256:" + "b" * 43)
 		self.assertEqual(
 			self.people(
-				self.signin("islam@example.com"),
-				self.signin(None),
-				self.signin("bare@example.com"),
-				self.signin("forged", "SHA256:zzzzzzzzzzzz"),
-				self.signin(None, None),
+				self.signin("islam@example.com"), self.signin("bare@example.com", "SHA256:" + "b" * 43)
 			),
-			["Islam Hassan", "Marco Maher", "bare@example.com", "Unknown key zzzzzzzz", "Unknown key"],
+			["Islam Hassan", "bare@example.com"],
+		)
+		# one query for all the certificates; the deleted records are not read when nothing is missing
+		self.assertEqual(frappe.queries, ["SSH Certificate", "User"])
+
+	def test_a_certificate_whose_record_was_deleted_still_counts(self):
+		self.issue("a@example.com")
+		self.issue("a@example.com", "SHA256:" + "d" * 43, deleted=True)
+		self.issue("a@example.com", "SHA256:" + "e" * 43, deleted=True)
+		signins = [self.signin("a@example.com", "SHA256:" + c * 43) for c in "dede"]
+		self.assertEqual(self.people(self.signin("a@example.com"), *signins), ["a@example.com"] * 5)
+		self.assertEqual(frappe.queries, ["SSH Certificate", "Deleted Document", "User"])
+
+	def test_a_line_press_did_not_issue_is_dropped_and_counted_in_the_log(self):
+		self.issue("a@example.com")
+		self.issue("b@example.com", "SHA256:" + "b" * 43)
+		self.issue("gone@example.com", "SHA256:" + "d" * 43, deleted=True)
+		frappe.tables["Deleted Document"].append(
+			{"deleted_doctype": "User SSH Key", "data": json.dumps({"ssh_fingerprint": "x", "user": "a"})}
+		)
+		forged = (
+			self.signin("a@example.com", "SHA256:" + "z" * 43),  # a fingerprint Press never signed
+			self.signin("b@example.com"),  # a real fingerprint under someone else's ID
+			self.signin("a@example.com", "SHA256:" + "d" * 43),  # the same, from a deleted record
+			self.signin(None),
+			self.signin("a@example.com", None),
+		)
+		with self.assertLogs("stub-bench_ssh", level="WARNING") as written:
+			self.assertEqual(self.people(*forged, self.signin("a@example.com")), ["a@example.com"])
+		self.assertEqual(
+			[record.getMessage() for record in written.records],
+			["5 sign-in lines match no certificate Press issued: not shown"],
 		)
 
-	def test_a_key_two_users_registered_names_nobody(self):
-		bare = KEY.removeprefix("SHA256:")
-		frappe.tables["User"] = [{"name": n, "full_name": n} for n in ("a", "b")]
-		frappe.tables["User SSH Key"] = [{"ssh_fingerprint": bare, "user": n} for n in ("a", "b")]
-		self.assertEqual(self.people(self.signin()), ["Unknown key AbCdEfGh"])
-
 	def test_only_the_shown_fields_go_to_the_browser(self):
-		out = self.state(signins=[self.signin("x")], something="else")
+		self.issue("x@example.com")
+		out = self.state(signins=[self.signin("x@example.com")], something="else")
 		self.assertEqual(sorted(out["signins"][0]), ["address", "bench", "person", "time"])
 		self.assertNotIn("something", out)
 		self.assertEqual(out["extras"], STATE["extras"])
