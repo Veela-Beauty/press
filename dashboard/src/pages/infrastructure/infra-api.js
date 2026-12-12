@@ -32,10 +32,10 @@ export function useGate0Status() {
 	return createResource({ url: 'press.api.infra_board.gate0_status', auto: true });
 }
 
-// Promise wrapper for a one-shot whitelisted call (mirrors utils/backupApi.js).
-function call(url, params) {
+// Promise wrapper for a one-shot whitelisted call (mirrors utils/backupApi.js). POST unless a method is given.
+function call(url, params, method) {
 	return new Promise((resolve, reject) => {
-		const r = createResource({ url, onSuccess: resolve, onError: reject });
+		const r = createResource({ url, method, onSuccess: resolve, onError: reject });
 		r.submit(params);
 	});
 }
@@ -46,3 +46,8 @@ export const unitLog = (host, unit_id, tail = 200) =>
 	call('press.api.infra_board.get_host_log', { host, unit_id, tail });
 export const testConnection = (host) => call('press.api.infra_board.test_connection', { host });
 export const addHost = (p) => call('press.api.infra_board.add_managed_host', p);
+
+// Bench SSH access on the Security tab (System Manager only): one read, two changes
+export const getBenchSshState = () => call('press.api.bench_ssh.get_state', undefined, 'GET');
+export const addBenchSshAddress = (p) => call('press.api.bench_ssh.add_address', p);
+export const removeBenchSshAddress = (address) => call('press.api.bench_ssh.remove_address', { address });

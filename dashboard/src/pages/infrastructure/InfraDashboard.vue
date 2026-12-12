@@ -70,13 +70,34 @@
       title="Inventory"
       class="w-full flex-1 border-0"
     />
+    <!-- Security: Wazuh, or Bench SSH for the people its API allows (prototype bench-ssh-access) -->
+    <div v-if="benchSshAllowed" v-show="tab === 'security'" class="shrink-0 px-5 pb-4 pt-6">
+      <div class="inline-flex gap-1 rounded-lg bg-gray-100 p-1" role="group" aria-label="Security views">
+        <button
+          v-for="v in SECURITY_VIEWS"
+          :key="v.id"
+          type="button"
+          class="h-7 rounded-md px-3 text-sm font-medium"
+          :class="securityView === v.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'"
+          :aria-pressed="securityView === v.id"
+          @click="securityView = v.id"
+        >{{ v.label }}</button>
+      </div>
+    </div>
     <!-- Wazuh: loaded on first open, then kept; 117's brand front lets only AutoDeploy frame it -->
     <iframe
       v-if="wazuhOpened"
-      v-show="tab === 'security'"
+      v-show="tab === 'security' && securityView === 'wazuh'"
       :src="WAZUH_URL"
       title="Security"
       class="w-full flex-1 border-0"
+    />
+
+    <BenchSshAccess
+      v-if="wazuhOpened"
+      v-show="benchSshShown"
+      :shown="benchSshShown"
+      @allowed="benchSshAllowed = true"
     />
 
     <!-- Secrets: locked until the press, then the vault inside; kept, like the others, once its tab was opened -->
@@ -181,6 +202,7 @@ import NeedsAttention from './NeedsAttention.vue';
 import UnitDrawer from './UnitDrawer.vue';
 import AddHostWizard from './AddHostWizard.vue';
 import SecretsTab from './SecretsTab.vue';
+import BenchSshAccess from './BenchSshAccess.vue';
 
 // Accurate Systems Infrastructure (NetBox on press-ctrl): sanadeoi-infra/press-ctrl/netbox. ?sso=autodeploy signs in
 // through AutoDeploy with no login screen; NetBox lets only this page frame it (frame-ancestors in its nginx).
@@ -198,6 +220,10 @@ const TABS = [
   { id: 'secrets', label: 'Secrets' },
 ];
 const FRAME_URL = { inventory: INVENTORY_URL, security: WAZUH_URL };
+const SECURITY_VIEWS = [
+  { id: 'wazuh', label: 'Wazuh' },
+  { id: 'bench-ssh', label: 'Bench SSH' },
+];
 const VIEWS = [
   { id: 'list', label: 'List' },
   { id: 'cards', label: 'Cards' },
@@ -212,8 +238,11 @@ const inventoryOpened = ref(tab.value === 'inventory');
 const wazuhOpened = ref(tab.value === 'security');
 const secretsOpened = ref(tab.value === 'secrets');
 const secretsOpen = ref(false);   // the vault is on screen (past the press and the load)
-// the tool "Open full screen" points at; the vault only once it is on screen
-const fullScreenUrl = computed(() => (tab.value === 'secrets' ? secretsOpen.value && SECRETS_URL : FRAME_URL[tab.value]));
+const securityView = ref('wazuh');
+const benchSshAllowed = ref(false);   // Bench SSH answered: this person may see it
+const benchSshShown = computed(() => tab.value === 'security' && securityView.value === 'bench-ssh');
+// the tool "Open full screen" points at; the vault only once it is on screen, nothing on Bench SSH (no tool there)
+const fullScreenUrl = computed(() => !benchSshShown.value && (tab.value === 'secrets' ? secretsOpen.value && SECRETS_URL : FRAME_URL[tab.value]));
 watch(tab, (t) => {
   if (t === 'inventory') inventoryOpened.value = true;
   if (t === 'security') wazuhOpened.value = true;
