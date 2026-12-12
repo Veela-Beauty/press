@@ -4,6 +4,17 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 12-12-2026: Watch Tower: certificates of our own servers (0.7.129)
+
+### Added
+- A daily check of the certificates on app.sanadeoi (hetzner-main), hr.sandbox.sanadeoi (sandbox-1) and
+  autodeploypanel (press-ctrl). Under 25 days left, an invalid certificate or an unreachable host mails the owner.
+  `press.watch_tower.alerts.own_cert_alerts.check_own_server_certificates`; `send_test` sends one TEST mail.
+
+### Deploy needs
+- A Watch Tower Rules record "Our servers certificates": Python Method, Daily, send_email off, target DocType
+  filtered to `{"name": "Watch Tower Rules"}` (one candidate, so one run). No migrate, no restart.
+
 ## 12-12-2026: Infrastructure: Bench SSH access on the Security tab (0.7.128)
 
 ### Added
