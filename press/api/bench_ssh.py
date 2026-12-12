@@ -79,8 +79,8 @@ def add_address(address: str, duration: str, who: str) -> dict:
 	if duration not in DURATIONS:
 		frappe.throw("Choose how long the address stays: 1 hour, 1 day, 7 days, 21 days or never.")
 	who = str(who or "").strip()
-	if not 1 <= len(who) <= 120 or not who.isprintable():
-		frappe.throw("Say who this is and why, in 1 to 120 characters.")
+	if not 1 <= len(who) <= 80 or not who.isprintable():  # bench-geo keeps 80
+		frappe.throw("Say who this is and why, in 1 to 80 characters.")
 	done = _change("add", address, duration, who)
 	# the end of bench-geo's note, so nothing typed in "who" can look like it
 	return {"address": address, "covered": done.endswith("this entry keeps it allowed on its own)")}

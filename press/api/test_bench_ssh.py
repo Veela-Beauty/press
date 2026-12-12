@@ -226,12 +226,12 @@ class TestInput(BenchSshCase):
 	def test_duration_and_who(self):
 		for duration in ("", "2d", "30d", "Never"):
 			self.refused(api.add_address, "185.213.154.30", duration, "x")
-		for who in ("", "   ", None, "a" * 121, "two\nlines", "tab\there", "bell\x07"):
+		for who in ("", "   ", None, "a" * 81, "two\nlines", "tab\there", "bell\x07"):
 			with self.subTest(who=who):
 				self.refused(api.add_address, "185.213.154.30", "1d", who)
 		self.run_ssh.assert_not_called()
 		for duration in api.DURATIONS:
-			api.add_address("185.213.154.30", duration, "a" * 120)
+			api.add_address("185.213.154.30", duration, "a" * 80)
 		api.add_address("185.213.154.30", "1d", "ماركو، من الفندق")
 
 

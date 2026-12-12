@@ -199,7 +199,7 @@
             <p v-if="form.addressError" role="alert" class="mt-2 text-sm text-red-700" data-test="address-error">{{ form.addressError }}</p>
           </div>
           <div>
-            <FormControl v-model="form.who" variant="outline" label="Who and why" placeholder="Marco Maher, VPN" autocomplete="off" maxlength="120" @input="form.whoError = ''" />
+            <FormControl v-model="form.who" variant="outline" label="Who and why" placeholder="Marco Maher, VPN" autocomplete="off" maxlength="80" @input="form.whoError = ''" />
             <p v-if="form.whoError" role="alert" class="mt-2 text-sm text-red-700" data-test="who-error">{{ form.whoError }}</p>
           </div>
           <FormControl v-model="form.duration" type="select" variant="outline" label="Expires" :options="DURATIONS" />
