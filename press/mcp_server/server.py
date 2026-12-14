@@ -539,48 +539,77 @@ def _write_call_log(
 	error_message: str | None,
 ) -> None:
 	"""Background-job target invoked by _log_call. Computes hash chain."""
-	import hashlib
-
 	try:
-		# Walk back to the latest row's row_hash for chain linkage
-		latest = frappe.get_all(
-			"Press MCP Call Log",
-			fields=["row_hash"],
-			order_by="creation desc",
-			limit=1,
-		)
-		prev_hash = latest[0].row_hash if latest else "GENESIS"
-
-		# Compute this row's hash. Use a stable serialization.
-		creation_iso = now_datetime().isoformat()
-		hash_input = "||".join([
-			prev_hash or "",
-			tool,
-			user or "",
-			token_name or "",
-			status,
-			creation_iso,
-		])
-		row_hash = hashlib.sha256(hash_input.encode("utf-8")).hexdigest()
-
-		frappe.get_doc({
-			"doctype": "Press MCP Call Log",
-			"tool": tool,
-			"user": user,
-			"token": token_name,
-			"status": status,
-			"duration_ms": duration_ms,
-			"args_json": args_json,
-			"response_json": response_json,
-			"error_message": error_message,
-			"prev_hash": prev_hash,
-			"row_hash": row_hash,
-		}).insert(ignore_permissions=True)
+		# Background jobs run in parallel: without this lock two writers read the same
+		# latest row and both link to it, forking the chain (verify_chain then breaks).
+		lock_rows = frappe.db.sql("SELECT GET_LOCK(%s, 10)", (_CHAIN_LOCK,))
+		if not lock_rows or not lock_rows[0][0]:
+			raise RuntimeError("MCP audit chain lock not acquired within 10 seconds")
+		try:
+			_append_chained_row(tool, user, token_name, status, duration_ms,
+				args_json, response_json, error_message)
+			# Commit while the lock is held: the next writer must see this row as latest.
+			frappe.db.commit()
+		finally:
+			frappe.db.sql("SELECT RELEASE_LOCK(%s)", (_CHAIN_LOCK,))
 	except Exception:
 		frappe.log_error(
 			title=f"MCP audit log write failed for tool {tool}",
 			message=frappe.get_traceback(),
 		)
+
+
+_CHAIN_LOCK = "press_mcp_call_log_chain"
+
+
+def _append_chained_row(
+	tool: str,
+	user: str,
+	token_name: str | None,
+	status: str,
+	duration_ms: int,
+	args_json: str,
+	response_json: str | None,
+	error_message: str | None,
+) -> None:
+	"""Append one row to the hash chain. Caller must hold _CHAIN_LOCK."""
+	import hashlib
+
+	# Walk back to the latest row's row_hash for chain linkage
+	latest = frappe.get_all(
+		"Press MCP Call Log",
+		fields=["row_hash"],
+		order_by="creation desc",
+		limit=1,
+	)
+	prev_hash = latest[0].row_hash if latest else "GENESIS"
+
+	# Compute this row's hash. Use a stable serialization.
+	creation_iso = now_datetime().isoformat()
+	hash_input = "||".join([
+		prev_hash or "",
+		tool,
+		user or "",
+		token_name or "",
+		status,
+		creation_iso,
+	])
+	row_hash = hashlib.sha256(hash_input.encode("utf-8")).hexdigest()
+
+	frappe.get_doc({
+		"doctype": "Press MCP Call Log",
+		"tool": tool,
+		"user": user,
+		"token": token_name,
+		"status": status,
+		"duration_ms": duration_ms,
+		"args_json": args_json,
+		"response_json": response_json,
+		"error_message": error_message,
+		"prev_hash": prev_hash,
+		"row_hash": row_hash,
+	}).insert(ignore_permissions=True)
+
 
 
 # Tools whose response includes a build job that may fail asynchronously.
