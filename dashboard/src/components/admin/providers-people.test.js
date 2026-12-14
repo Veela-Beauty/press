@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { onlyForPeople, personName, onlyForShort, onlyForTitle, catalogOrder, heldModels } from './policies-derive';
+import { onlyForPeople, personName, onlyForShort, onlyForTitle, catalogOrder, heldModels, poolPartners, sameSeats, listLabels } from './policies-derive';
 
 describe('Serves as: one token, several models', () => {
 	it('sends the ticked names in catalog order, a name gone from the catalog last', () => {
@@ -19,6 +19,39 @@ describe('Serves as: one token, several models', () => {
 		];
 		expect(heldModels(rows, null, ['S1'])).toEqual({ 'claude-sonnet-own': 'Ana Max', 'claude-haiku-own': 'Pool key' });
 		expect(heldModels(rows, 'A', ['S1'])).toEqual({ 'claude-haiku-own': 'Pool key' });
+	});
+});
+
+describe('Serves as: a pool that shares its names changes its people together', () => {
+	const rows = [
+		{ name: 'A', provider: 'claude_token', serves: ['claude-opus-own', 'claude-sonnet-own'], seats: ['S1', 'S2'], enabled: 1 },
+		{ name: 'B', provider: 'claude_token 2', serves: ['claude-sonnet-own', 'claude-haiku-own'], seats: ['S2', 'S1'], enabled: 0 },
+		{ name: 'C', provider: 'Ana Max', serves: ['claude-sonnet-own'], seats: ['S3'], enabled: 1 },
+		{ name: 'D', provider: 'Same people, other name', serves: ['claude-haiku-own'], seats: ['S1', 'S2'], enabled: 1 },
+		{ provider: 'Not connected yet', serves: ['cheap'], seats: [] },
+	];
+	it('finds the accounts with the same people before the edit that share a ticked name, disabled ones too', () => {
+		expect(poolPartners(rows, 'A', ['S1', 'S2'], ['claude-opus-own', 'claude-sonnet-own']).map((r) => r.name)).toEqual(['B']);
+		expect(poolPartners(rows, 'A', ['S1', 'S2'], ['claude-opus-own', 'claude-haiku-own']).map((r) => r.name)).toEqual(['B', 'D']);
+	});
+	it('finds nobody when the shared name is unticked, the people differ, or there were no people', () => {
+		expect(poolPartners(rows, 'A', ['S1', 'S2'], ['claude-opus-own'])).toEqual([]);
+		expect(poolPartners(rows, 'A', ['S1'], ['claude-sonnet-own'])).toEqual([]);
+		expect(poolPartners(rows, 'A', [], ['claude-sonnet-own'])).toEqual([]);
+		expect(poolPartners(undefined, 'A', ['S1'], undefined)).toEqual([]);
+	});
+	it('does not count a partner as holding a model for other people, an account with other people still does', () => {
+		expect(heldModels(rows, 'A', ['S1', 'S2', 'S3'], ['B'])).toEqual({ 'claude-haiku-own': 'Same people, other name', 'claude-sonnet-own': 'Ana Max' });
+		expect(heldModels(rows, 'A', ['S1', 'S2', 'S3'], ['B', 'D'])).toEqual({ 'claude-sonnet-own': 'Ana Max' });
+		expect(heldModels(rows, 'A', ['S1', 'S2', 'S3'])).toHaveProperty('claude-haiku-own', 'claude_token 2');
+	});
+	it('compares people as sets and joins labels in words', () => {
+		expect(sameSeats(['S2', 'S1'], ['S1', 'S2', 'S1'])).toBe(true);
+		expect(sameSeats(['S1'], ['S1', 'S2'])).toBe(false);
+		expect(listLabels(['A'])).toBe('A');
+		expect(listLabels(['A', 'B'])).toBe('A and B');
+		expect(listLabels(['A', 'B', 'C'])).toBe('A, B and C');
+		expect(listLabels(undefined)).toBe('');
 	});
 });
 
