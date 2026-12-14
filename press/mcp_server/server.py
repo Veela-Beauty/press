@@ -6,39 +6,40 @@ Auth flow per call:
 	1. Caller passes {tool, args, token}.
 	2. verify_token(token, tool_name) -> User docname OR raises PermissionError.
 	3. frappe.set_user(user) — underlying tool method runs as the human user,
-	   so all team/role permission checks work transparently.
+		so all team/role permission checks work transparently.
 	4. Dispatch via the tool catalog. Log call to Press MCP Call Log.
 """
 from __future__ import annotations
 
 import json
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Any
 
 import frappe
 from frappe.utils import now_datetime
+from frappe.utils.synchronization import filelock
 
 from press.mcp_server.auth import TOKEN_PREFIX_LEN, _authenticate_token, verify_token
 from press.mcp_server.help import BUILTIN_TOOLS, DISCOVERABILITY_HINT, get_tool_help
 from press.mcp_server.rate_limit import RateLimitError, check_rate_limit
-from press.mcp_server.tools import get_tool_spec, get_tool_risk, list_tool_names
+from press.mcp_server.scope.arg_safety import assert_safe_args
+from press.mcp_server.scope.call_guard import assert_call_in_team
+from press.mcp_server.scope.results import filter_to_team
+from press.mcp_server.scope.roles import assert_call_in_roles, filter_to_roles
 from press.mcp_server.scope.targets import (  # noqa: F401  re-exported for callers and tests
-	RESOURCELESS_TOOLS,
 	_GLOBAL_ARG_ALIASES,
 	_NAME_FALLBACK_CANONICALS,
 	_RESOURCE_ARG_NAMES,
+	RESOURCELESS_TOOLS,
 	_assert_target_extracted,
 	_candidate_to_release_group,
 	_extract_target,
 	_normalize_arg_aliases,
 	refuse_undeclared_resource_args,
 )
-from press.mcp_server.scope.arg_safety import assert_safe_args
-from press.mcp_server.scope.call_guard import assert_call_in_team
-from press.mcp_server.scope.results import filter_to_team
-from press.mcp_server.scope.roles import assert_call_in_roles, filter_to_roles
 from press.mcp_server.scope.test_login import login_user_for
+from press.mcp_server.tools import get_tool_risk, get_tool_spec, list_tool_names
 
 MAX_ARGS_LOG_LEN = 5000  # truncate long arg payloads in audit log
 
@@ -86,7 +87,7 @@ def _check_busy_worker_guard(tool: str, dispatch_args: dict) -> dict | None:
 					f"live DB. Pass args.force=true to override (audit-logged)."
 				),
 			}
-	except Exception as e:  # noqa: BLE001 — guard must never block legitimate ops
+	except Exception as e:  # guard must never block legitimate ops
 		frappe.log_error(
 			title=f"MCP Gate A: check failed for {tool}",
 			message=f"args={dispatch_args} err={e}",
@@ -111,7 +112,7 @@ def _as_user(user: str):
 
 
 @frappe.whitelist(allow_guest=True)
-def handle(tool: str, args: dict | str | None = None, token: str | None = None) -> dict[str, Any]:
+def handle(tool: str, args: dict | str | None = None, token: str | None = None) -> dict[str, Any]:  # noqa: C901  pre-existing; split tracked separately
 	"""Single MCP entry point. Returns structured result.
 
 	Returns:
@@ -359,9 +360,9 @@ def _wrap_success(response: Any, args: Any, tool: str | None = None) -> dict[str
 
 	Always returns: {ok, data}
 	Conditionally adds:
-	  _hint            — discoverability tip (suppressed by suppress_hints)
-	  _tooling_rules   — universal agent tooling rules (suppressed by suppress_hints)
-	  _warning         — only for bench_ssh_* tools (NEVER suppressed — load-bearing)
+		_hint            — discoverability tip (suppressed by suppress_hints)
+		_tooling_rules   — universal agent tooling rules (suppressed by suppress_hints)
+		_warning         — only for bench_ssh_* tools (NEVER suppressed — load-bearing)
 
 	Agents that already know the rules can pass {suppress_hints: true} to
 	skip _hint + _tooling_rules and shave a few tokens off each response.
@@ -474,9 +475,8 @@ def _track_rejection(
 		entry = {"count": 1, "last_at": now}
 	_REJECTION_HISTORY[key] = entry
 
-	# Prune anything older than 5x the window to keep dict tiny
+	# Keep the dict tiny: past 1000 keys, start over
 	if len(_REJECTION_HISTORY) > 1000:
-		cutoff = now - _REJECTION_BURST_WINDOW_SECONDS * 5
 		_REJECTION_HISTORY.clear()
 		# Re-add the live entry so the current request still sees it
 		_REJECTION_HISTORY[key] = entry
@@ -539,48 +539,75 @@ def _write_call_log(
 	error_message: str | None,
 ) -> None:
 	"""Background-job target invoked by _log_call. Computes hash chain."""
-	import hashlib
-
 	try:
-		# Walk back to the latest row's row_hash for chain linkage
-		latest = frappe.get_all(
-			"Press MCP Call Log",
-			fields=["row_hash"],
-			order_by="creation desc",
-			limit=1,
-		)
-		prev_hash = latest[0].row_hash if latest else "GENESIS"
-
-		# Compute this row's hash. Use a stable serialization.
-		creation_iso = now_datetime().isoformat()
-		hash_input = "||".join([
-			prev_hash or "",
-			tool,
-			user or "",
-			token_name or "",
-			status,
-			creation_iso,
-		])
-		row_hash = hashlib.sha256(hash_input.encode("utf-8")).hexdigest()
-
-		frappe.get_doc({
-			"doctype": "Press MCP Call Log",
-			"tool": tool,
-			"user": user,
-			"token": token_name,
-			"status": status,
-			"duration_ms": duration_ms,
-			"args_json": args_json,
-			"response_json": response_json,
-			"error_message": error_message,
-			"prev_hash": prev_hash,
-			"row_hash": row_hash,
-		}).insert(ignore_permissions=True)
+		# Background jobs run in parallel: without this lock two writers read the same
+		# latest row and both link to it, forking the chain (verify_chain then breaks).
+		with filelock(_CHAIN_LOCK, timeout=_CHAIN_LOCK_TIMEOUT_SECONDS):
+			_append_chained_row(
+				tool, user, token_name, status, duration_ms, args_json, response_json, error_message
+			)
+			# Commit while the lock is held: the next writer must see this row as latest.
+			frappe.db.commit()
 	except Exception:
+		# A lock timeout lands here too: that call has no audit row, so name it fully.
 		frappe.log_error(
 			title=f"MCP audit log write failed for tool {tool}",
-			message=frappe.get_traceback(),
+			message=f"token: {token_name}\n{frappe.get_traceback()}",
 		)
+
+
+_CHAIN_LOCK = "press_mcp_call_log_chain"
+_CHAIN_LOCK_TIMEOUT_SECONDS = 30
+
+
+def _append_chained_row(
+	tool: str,
+	user: str,
+	token_name: str | None,
+	status: str,
+	duration_ms: int,
+	args_json: str,
+	response_json: str | None,
+	error_message: str | None,
+) -> None:
+	"""Append one row to the hash chain. Caller must hold _CHAIN_LOCK."""
+	import hashlib
+
+	# Walk back to the latest row's row_hash for chain linkage. Locking read: under
+	# REPEATABLE READ a plain read can use a snapshot taken before the lock was held.
+	prev_hash = (
+		frappe.db.get_value(
+			"Press MCP Call Log", {}, "row_hash", order_by="creation desc", for_update=True
+		)
+		or "GENESIS"
+	)
+
+	# Compute this row's hash. Use a stable serialization.
+	creation_iso = now_datetime().isoformat()
+	hash_input = "||".join([
+		prev_hash or "",
+		tool,
+		user or "",
+		token_name or "",
+		status,
+		creation_iso,
+	])
+	row_hash = hashlib.sha256(hash_input.encode("utf-8")).hexdigest()
+
+	frappe.get_doc({
+		"doctype": "Press MCP Call Log",
+		"tool": tool,
+		"user": user,
+		"token": token_name,
+		"status": status,
+		"duration_ms": duration_ms,
+		"args_json": args_json,
+		"response_json": response_json,
+		"error_message": error_message,
+		"prev_hash": prev_hash,
+		"row_hash": row_hash,
+	}).insert(ignore_permissions=True)
+
 
 
 # Tools whose response includes a build job that may fail asynchronously.
@@ -607,7 +634,8 @@ def _maybe_schedule_deploy_failure_check(
 	build_name = response.get(_DEPLOY_FOLLOWUP_TOOLS[tool])
 	if not build_name:
 		return
-	try:
+	# Notification is best-effort; never break the MCP response path.
+	with suppress(Exception):
 		frappe.enqueue(
 			"press.mcp_server.server._check_deploy_followup",
 			queue="long",
@@ -620,9 +648,6 @@ def _maybe_schedule_deploy_failure_check(
 			triggered_by=user or "",
 			deadline_seconds=_DEPLOY_FOLLOWUP_DELAY_SECONDS,
 		)
-	except Exception:
-		# Notification is best-effort; never break the MCP response path.
-		pass
 
 
 def _check_deploy_followup(
