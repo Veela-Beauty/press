@@ -4,6 +4,21 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 14-12-2026: Providers: change the people of a pool that shares its model names (0.7.130)
+
+### Fixed
+- Edit account on a Claude subscription token whose model names another token serves for the same people (a pool of two,
+  such as "claude_token" and "claude_token 2"): ticking a fifth person used to show "serves it for other people. Untick
+  it." under every model and switch Save off on both accounts, so the people could not be changed at all. The dialog now
+  shows one line, "Saving also changes <label> the same way.", Save stays on, and the one save gives the new people to
+  every account of the pool (`update_account` of sanad_ai_control_center 0.13.4). The success message names the accounts
+  changed. Ticking or unticking models is not copied to the other accounts. An account that serves a name for different
+  people still blocks the save, as before. No new field or button.
+
+### Deploy needs
+- sanad_ai_control_center 0.13.4 on press-ctrl first: without it Save changes only the edited account and the server
+  refuses it, as before. Dashboard build (`yarn build`); no migrate.
+
 ## 12-12-2026: Watch Tower: certificates of our own servers (0.7.129)
 
 ### Added

@@ -97,6 +97,7 @@
 								</details>
 								<p v-if="seatsError" class="mt-1 text-xs text-red-600" role="alert">Could not load the seat list. Close and try again.</p>
 								<p id="people-hint" class="mt-1 text-xs text-gray-500">Tick one person or more. Everyone ticked shares the plan’s limits.</p>
+								<p v-if="partners.length" class="mt-1 text-xs text-gray-600" role="status" data-testid="pool-partners">Saving also changes {{ partnerLabels }} the same way.</p>
 							</div>
 							<FormControl label="Account label" v-model="f.label" placeholder="e.g. Z.AI #2" />
 							<p class="-mt-2 text-xs text-gray-500">A name for you. Shown in the Providers list.</p>
@@ -180,7 +181,7 @@
 import { Button, Dialog, FormControl, call } from 'frappe-ui';
 import { toast } from 'vue-sonner';
 import { confirmDialog } from '../../utils/components';
-import { isSubscriptionToken, seatChoices, stepParts, escapeHtml, onlyForPeople, onlyForShort, onlyForTitle, heldModels, catalogOrder } from './policies-derive';
+import { isSubscriptionToken, seatChoices, stepParts, escapeHtml, onlyForPeople, onlyForShort, onlyForTitle, heldModels, catalogOrder, sameSeats, poolPartners, listLabels } from './policies-derive';
 
 const EMPTY = () => ({ provider: '', label: '', team: '', token: '', serve_as_model: '', serves: [], weight: 1, monthly_budget: null, codexAuthJson: '' });
 
@@ -210,7 +211,14 @@ export default {
 		},
 		modelOptions() { return ((this.catalogRow && this.catalogRow.model_names) || []).map((n) => ({ label: n, value: n })); },
 		// a ticked model another account serves for other people: the server refuses it, so say so under its tick
-		heldBy() { return this.isTokenFlow && this.people.length ? heldModels(this.providers, this.editing && this.editing.name, this.people) : {}; },
+		// the accounts that share a ticked name and had the same people: the server gives them the new people in the same save
+		partners() {
+			const e = this.editing;
+			if (!this.isTokenFlow || !e || !this.people.length || sameSeats(this.people, e.seats)) return [];
+			return poolPartners(this.providers, e.name, e.seats, this.f.serves);
+		},
+		partnerLabels() { return listLabels(this.partners.map((r) => r.provider)); },
+		heldBy() { return this.isTokenFlow && this.people.length ? heldModels(this.providers, this.editing && this.editing.name, this.people, this.partners.map((r) => r.name)) : {}; },
 		servesHeld() { return (this.f.serves || []).some((m) => this.heldBy[m]); },
 		secretLabel() { return this.isTokenFlow ? 'Subscription token' : 'API key'; },
 		secretPlaceholder() {
@@ -318,9 +326,12 @@ export default {
 			};
 			this.busy.connect = true;
 			try {
-				if (editing) await call('sanad_ai_control_center.gateway.account_edit.update_account', { account: editing.name, modified: editing.modified, ...args });
-				else await call('sanad_ai_control_center.api.connect_account', { provider: f.provider, ...args });
-				toast.success(editing ? 'Account saved' : 'Provider connected to the gateway pool');
+				let also = [];
+				if (editing) {
+					const res = await call('sanad_ai_control_center.gateway.account_edit.update_account', { account: editing.name, modified: editing.modified, ...args });
+					also = (res && res.also_changed) || [];
+				} else await call('sanad_ai_control_center.api.connect_account', { provider: f.provider, ...args });
+				toast.success(editing ? 'Account saved' + (also.length ? `. Also changed ${listLabels(also)}.` : '') : 'Provider connected to the gateway pool');
 				this.show = false; this.load();
 			} catch (e) { toast.error(e.messages?.[0] || (editing ? 'Could not save the account' : 'Could not connect the provider')); }
 			this.busy.connect = false;

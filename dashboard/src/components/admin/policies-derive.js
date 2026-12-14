@@ -177,16 +177,34 @@ export const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (c) =
 
 // {model: account label} for each model another account serves for other people: the save check refuses these.
 // Same rule as the server (subscription_token.name_conflict): other seats, and the account is enabled or has people.
+// `skip` lists the accounts that take these people in the same save (the pool partners): they are not "other people".
 const seatKey = (seats) => [...new Set(seats || [])].sort().join('|');
-export const heldModels = (rows, self, people) => {
+export const heldModels = (rows, self, people, skip = []) => {
 	const mine = seatKey(people);
 	const out = {};
 	(rows || []).forEach((r) => {
 		const theirs = seatKey(r.seats);
-		if (!r.name || r.name === self || theirs === mine || !(r.enabled || theirs)) return;
+		if (!r.name || r.name === self || skip.includes(r.name) || theirs === mine || !(r.enabled || theirs)) return;
 		(r.serves || []).forEach((m) => { if (!out[m]) out[m] = r.provider; });
 	});
 	return out;
+};
+
+export const sameSeats = (a, b) => seatKey(a) === seatKey(b);
+
+// The accounts that take an edited account's new people with it: they serve at least one ticked name and had exactly its
+// people before the edit (disabled ones too). Same rule as the server (subscription_token.pool_partners), which decides.
+export const poolPartners = (rows, self, oldPeople, names) => {
+	const before = seatKey(oldPeople);
+	const ticked = new Set(names || []);
+	if (!before) return [];
+	return (rows || []).filter((r) => r.name && r.name !== self && seatKey(r.seats) === before && (r.serves || []).some((m) => ticked.has(m)));
+};
+
+// "A", "A and B", "A, B and C"
+export const listLabels = (labels) => {
+	const list = labels || [];
+	return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list.join('');
 };
 
 // The ticked names in the catalog order (a name no longer in the catalog stays, last), so the first name never depends on tick order.

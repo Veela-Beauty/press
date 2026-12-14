@@ -24,7 +24,7 @@ vi.mock('frappe-ui', () => ({
 		},
 	},
 }));
-vi.mock('vue-sonner', () => ({ toast: { error: (...a) => globalThis.__toastErr?.(...a), success: () => {} } }));
+vi.mock('vue-sonner', () => ({ toast: { error: (...a) => globalThis.__toastErr?.(...a), success: (...a) => globalThis.__toastOk?.(...a) } }));
 vi.mock('../../utils/components', () => ({ confirmDialog: () => {} }));
 
 import AiProviders from './AiProviders.vue';
@@ -354,6 +354,115 @@ describe('AiProviders add account: Only for', () => {
 		expect(block(w).find('#people-label').text()).toBe('Only for');
 		expect(block(w).find('#people-hint').text()).toContain('Everyone ticked shares the plan');
 		expect(block(w).find('[data-testid="people-search"]').attributes('aria-label')).toBe('Search people');
+	});
+});
+
+describe('AiProviders edit: the people of a pool that shares its model names', () => {
+	beforeEach(() => { document.body.innerHTML = ''; calls.log.length = 0; globalThis.__toastErr = undefined; globalThis.__toastOk = undefined; });
+	const ALL = ['claude-opus-own', 'claude-sonnet-own', 'claude-haiku-own'];
+	const acct = (n, label, people, extra = {}) => ({ name: `AGACCT-0000${n}`, account_label: label, provider: 'claude_token', serve_as_model: ALL[0], serves: ALL,
+		enabled: 1, connected: true, only_for_seat: people[0], more_seats: people.slice(1), modified: `2026-12-14 10:00:0${n}.000001`, ...extra });
+	const editFirst = async (accounts, reply) => {
+		calls.handler = (method) => {
+			if (method.endsWith('get_accounts_overview')) return Promise.resolve({ groups: [{ model: ALL[0], accounts }] });
+			if (method.endsWith('update_account')) return Promise.resolve(reply || { ok: true });
+			return handler(method);
+		};
+		const w = mount(AiProviders, { attachTo: document.body });
+		await flushPromises();
+		await button(w, 'Edit').trigger('click');
+		await flushPromises();
+		return w;
+	};
+	const boxes = (w, id) => w.find(`[data-testid="${id}"]`).findAll('input[type="checkbox"]');
+	const line = (w) => w.find('[data-testid="pool-partners"]');
+	const updates = () => calls.log.filter(([m]) => m.endsWith('update_account')).map(([, a]) => a);
+	const save = (w) => button(w, 'Save');
+	const S = ['AGSEAT-00001', 'AGSEAT-00002'];
+
+	it('shows one line for the partner instead of the red block, keeps Save on, and sends one save', async () => {
+		const oks = [];
+		globalThis.__toastOk = (m) => oks.push(m);
+		const w = await editFirst([acct(7, 'claude_token', S), acct(9, 'claude_token 2', S)], { ok: true, also_changed: ['claude_token 2'] });
+		expect(line(w).exists()).toBe(false);
+		await boxes(w, 'people')[2].setValue(true);
+		expect(line(w).text()).toBe('Saving also changes claude_token 2 the same way.');
+		expect(w.find('[data-testid="serves"]').text()).not.toContain('serves it for other people');
+		expect(save(w).attributes('disabled')).toBeUndefined();
+		await save(w).trigger('click');
+		await flushPromises();
+		expect(updates()).toEqual([expect.objectContaining({ account: 'AGACCT-00007', only_for_seat: 'AGSEAT-00001', more_seats: ['AGSEAT-00002', 'AGSEAT-00003'] })]);
+		expect(oks).toEqual(['Account saved. Also changed claude_token 2.']);
+	});
+
+	it('takes the line away when the people are back as they were, and when a person is removed it shows too', async () => {
+		const w = await editFirst([acct(7, 'claude_token', S), acct(9, 'claude_token 2', S)]);
+		await boxes(w, 'people')[2].setValue(true);
+		expect(line(w).exists()).toBe(true);
+		await boxes(w, 'people')[2].setValue(false);
+		expect(line(w).exists()).toBe(false);
+		await boxes(w, 'people')[1].setValue(false);
+		expect(line(w).text()).toBe('Saving also changes claude_token 2 the same way.');
+		expect(save(w).attributes('disabled')).toBeUndefined();
+	});
+
+	it('an account that shares a name for other people still blocks the save, and is not named as a partner', async () => {
+		const w = await editFirst([
+			acct(7, 'claude_token', S, { serves: [ALL[0], ALL[1]] }),
+			acct(9, 'claude_token 2', S, { serves: [ALL[0], ALL[1]] }),
+			acct(5, 'Ana Max', ['AGSEAT-00003'], { serves: [ALL[2]] }),
+		]);
+		await boxes(w, 'people')[2].setValue(true);
+		expect(line(w).text()).toBe('Saving also changes claude_token 2 the same way.');
+		expect(save(w).attributes('disabled')).toBeUndefined();
+		await boxes(w, 'serves')[2].setValue(true);
+		expect(w.find('[data-testid="serves"]').text()).toContain('Ana Max serves it for other people. Untick it.');
+		expect(line(w).text()).not.toContain('Ana Max');
+		expect(save(w).attributes('disabled')).toBeDefined();
+	});
+
+	it('an account with other people on the same names is no partner: red block, no line, Save off', async () => {
+		const w = await editFirst([acct(7, 'claude_token', S), acct(9, 'claude_token 2', ['AGSEAT-00001'])]);
+		await boxes(w, 'people')[2].setValue(true);
+		expect(line(w).exists()).toBe(false);
+		expect(w.find('[data-testid="serves"]').text()).toContain('claude_token 2 serves it for other people. Untick it.');
+		expect(save(w).attributes('disabled')).toBeDefined();
+	});
+
+	it('a partner that shares only one of several names counts, and stops counting when that name is unticked', async () => {
+		const w = await editFirst([acct(7, 'claude_token', S, { serves: [ALL[0], ALL[1]] }), acct(9, 'claude_token 2', S, { serves: [ALL[1], ALL[2]] })]);
+		await boxes(w, 'people')[2].setValue(true);
+		expect(line(w).text()).toBe('Saving also changes claude_token 2 the same way.');
+		await boxes(w, 'serves')[1].setValue(false);
+		expect(line(w).exists()).toBe(false);
+		expect(save(w).attributes('disabled')).toBeUndefined();
+	});
+
+	it('ticking or unticking a model is sent for this account only', async () => {
+		const w = await editFirst([acct(7, 'claude_token', S), acct(9, 'claude_token 2', S)]);
+		await boxes(w, 'people')[2].setValue(true);
+		await boxes(w, 'serves')[2].setValue(false);
+		await save(w).trigger('click');
+		await flushPromises();
+		expect(updates()).toHaveLength(1);
+		expect(updates()[0]).toMatchObject({ account: 'AGACCT-00007', serve_as_models: [ALL[0], ALL[1]] });
+	});
+
+	it('a disabled partner with people counts; a pool of three names both', async () => {
+		let w = await editFirst([acct(7, 'claude_token', S), acct(9, 'claude_token 2', S, { enabled: 0 })]);
+		await boxes(w, 'people')[2].setValue(true);
+		expect(line(w).text()).toBe('Saving also changes claude_token 2 the same way.');
+		document.body.innerHTML = '';
+		w = await editFirst([acct(7, 'claude_token', S), acct(9, 'claude_token 2', S), acct(8, 'claude_token 3', S)]);
+		await boxes(w, 'people')[2].setValue(true);
+		expect(line(w).text()).toBe('Saving also changes claude_token 2 and claude_token 3 the same way.');
+	});
+
+	it('adding an account never shows the line', async () => {
+		const w = await open();
+		await choose(w, 'claude_token');
+		await boxes(w, 'people')[0].setValue(true);
+		expect(line(w).exists()).toBe(false);
 	});
 });
 
