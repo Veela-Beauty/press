@@ -4,6 +4,20 @@ This file documents changes (current commit level since, no tagged releases yet)
 
 ---
 
+## 16-12-2026: Docker build: fall back to Ubuntu redis-server on Redis GPG mismatch (0.7.131)
+
+[Written by Antigravity, 2026-12-16]
+
+### Fixed
+- Press bench Docker builds failed at `Setup Prerequisites / Install Python` with `NO_PUBKEY 1DAFBC586C45B649` because
+  Redis rotated the signing key for `https://packages.redis.io/deb` (`jammy InRelease`) while `https://packages.redis.io/gpg`
+  still served the 2021 key (`5F4349D6BF53AA0C`), and the cached `#stage-pre-redis` layer left `/etc/apt/sources.list.d/redis.list`
+  active for later `apt-get update` calls. `press/docker/Dockerfile` now falls back to Ubuntu 22.04's `redis-server`
+  if the Redis repo update fails, and removes `/etc/apt/sources.list.d/redis.list` after installing `redis-server` (PR #159).
+
+### Deploy needs
+- Cherry-pick PR #159 onto `press-ctrl` and restart the build workers (`frappe-bench-frappe-build-worker-0..2`); no migrate or dashboard build.
+
 ## 14-12-2026: Providers: change the people of a pool that shares its model names (0.7.130)
 
 ### Fixed

@@ -1,5 +1,15 @@
 # Press Fork Dev Log
 
+### Session 35 - 2026-12-16: Docker build Redis GPG fallback (0.7.131)
+[Written by Antigravity, 2026-12-16]
+**What we did:** `deploy-0011-000627` failed at `Setup Prerequisites / Install Python` with `NO_PUBKEY 1DAFBC586C45B649`.
+Verified live that `packages.redis.io/deb/dists/jammy/InRelease` was signed with `1DAFBC586C45B649` while
+`packages.redis.io/gpg` still served the 2021 key (`5F4349D6BF53AA0C`), and cached `#stage-pre-redis` left `redis.list`
+active. Updated `press/docker/Dockerfile` (`0.7.131`, PR #159 merged into `cloudflare-dns` at `b3122a293`) to fall back
+to Ubuntu 22.04 `redis-server` on Redis repo failure and delete `/etc/apt/sources.list.d/redis.list` after install.
+**Deployed:** cherry-picked onto `press-ctrl` (`3ab896c4c`) without pulling unrelated PR #156; restarted only
+`build-worker-0..2`; retried `deploy-0011-000627` (`op4u3upqo1`), which finished `Success` (44/44 steps, 6m 39s).
+
 ### Session 34 - 2026-12-04: benches sleep when idle (0.7.114, with press-agent feat/bench-sleep)
 **What we did:** measured all four app servers read-only (press-ops `scripts/bench-sleep-2026-12-04/`): no memory
 pressure anywhere; press-f1 has 32 of 43 benches idle an hour or more, about 3 GB RAM + 4 GB swap to free. Built the
