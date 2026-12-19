@@ -69,7 +69,20 @@ class AccountRequest(Document):
 		url_args: DF.Code | None
 	# end: auto-generated types
 
+	# The only roles a self-service signup or invite may ever request. The generic
+	# press.api.client.insert endpoint lets a Press Admin or Press Member create an
+	# Account Request directly, and forces only the `team` field (see its own code) —
+	# without this, that caller's own `role` value (e.g. "System Manager") would flow
+	# unchecked into Team.create_user()/create_user_for_member() at setup_account time.
+	SELF_SERVICE_ROLES = ("Press Admin", "Press Member")
+
 	def before_insert(self):
+		if not frappe.local.system_user() and self.role not in self.SELF_SERVICE_ROLES:
+			frappe.throw(
+				frappe._("Role must be one of {0}").format(", ".join(self.SELF_SERVICE_ROLES)),
+				frappe.PermissionError,
+			)
+
 		# This pre-verification is only beneficial for SaaS signup
 		# because, in general flow we already have e-mail link/otp based verification
 		if (
